@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Axon Stream AI video library</title>
+<meta name="description" content="A video content library for Axon Stream AI. Browse video ideas on a 3D turntable of toy characters, filter by category, open any video to watch it or copy its title, description, hashtags, tags and transcript, and add new videos with thumbnails.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/png" href="logo.png">
+<style>
+@font-face{font-family:Archivo;src:url(archivo.woff2);font-weight:100 900;font-stretch:62% 125%;font-display:swap}
+@font-face{font-family:HeadF;src:url(archivo.woff2);font-weight:100 900;font-stretch:62% 125%}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#17110d);--ink:light-dark(#17110d,#fff6ee);--soft:light-dark(#6a5b50,#c3b1a3);--line:light-dark(#17110d24,#ffffff2e);--card:light-dark(#fff4ea,#251b15);--edge:light-dark(#f0d3bb,#0c0806);--hot:light-dark(#c63f00,#ff9a4a);--st:#ff8a1f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:850;line-height:1.05;letter-spacing:-.03em;margin:0;text-wrap:balance}
+button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.btn{min-height:44px;padding:0 18px;border:2px solid var(--ink);border-radius:14px;background:var(--bg);font-weight:750;box-shadow:0 4px 0 var(--ink);transition:transform .12s,box-shadow .12s}
+.btn:active{transform:translateY(4px);box-shadow:0 0 0 var(--ink)}.btn.main{background:var(--ink);color:var(--bg);box-shadow:0 4px 0 var(--hot)}
+.btn[disabled]{opacity:.5}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+#stage{position:relative;background:var(--st);color:#17110d;transition:background-color .5s;overflow:hidden;height:min(600px,82vh);min-height:500px}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y;cursor:grab;display:block}#cv:active{cursor:grabbing}
+.say{position:absolute;left:max(5vw,16px);top:clamp(20px,4vw,52px);width:min(400px,calc(100% - 32px));pointer-events:none}
+.say h1{font-size:clamp(32px,5vw,52px)}.say p{margin:10px 0 0;font-size:17px;font-weight:550;max-width:34ch}
+.turn{position:absolute;left:max(5vw,16px);bottom:22px;display:flex;gap:10px;align-items:center}
+.turn .btn{background:#fff;color:#17110d;border-color:#17110d;box-shadow:0 4px 0 #17110d;width:48px;padding:0;font-size:22px}
+.turn b{font-weight:850;font-size:20px;letter-spacing:-.02em}
+#themeBtn{position:absolute;right:max(3vw,16px);top:clamp(16px,3vw,28px);background:#fff;color:#17110d;border-color:#17110d;box-shadow:0 4px 0 #17110d;padding:0 14px;font-size:14px;z-index:2}
+#flat{position:absolute;right:12%;bottom:18%;width:220px}
+@media(max-width:760px){#stage{height:600px}.say p{font-size:16px}.turn{left:16px;right:16px;justify-content:space-between}.turn b{text-align:center;background:#fff;border:2px solid #17110d;border-radius:14px;padding:7px 16px;line-height:1.5}}
+
+.wrap{max-width:1240px;margin:auto;padding:0 max(16px,2vw)}
+.tools{display:grid;gap:14px;padding-block:22px 8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;padding:0 15px;border-radius:12px;border:2px solid var(--line);background:none;font-weight:700}
+.chip i{font-style:normal;color:var(--soft);font-weight:600;margin-left:6px}
+.chip[aria-pressed=true]{background:var(--c,var(--ink));color:#17110d;border-color:#17110d;box-shadow:0 3px 0 #17110d}.chip[aria-pressed=true] i{color:#17110d}
+:root[data-theme=dark] .chip[aria-pressed=true]{box-shadow:none}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:10px}
+.row input,.row select,.f input,.f textarea,.f select{min-height:46px;padding:9px 14px;border:2px solid var(--line);border-radius:12px;background:var(--bg);font-size:16px;width:100%}
+.row .btn{white-space:nowrap}
+@media(max-width:820px){.row{grid-template-columns:1fr 1fr}.row input{grid-column:1/-1}.row .btn{grid-column:1/-1}}
+
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:26px 22px;padding-block:16px 70px}
+.card{display:grid;grid-template-columns:112px minmax(0,1fr);gap:16px;text-align:left;padding:14px;border:0;border-radius:22px;background:var(--card);box-shadow:0 7px 0 var(--edge);transition:transform .18s,box-shadow .18s;transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));align-items:start;width:100%}
+.card:hover{box-shadow:0 12px 0 var(--edge)}.card:active{transform:translateY(5px);box-shadow:0 2px 0 var(--edge)}
+.slab{position:relative;aspect-ratio:9/16;border-radius:14px;background:var(--c);box-shadow:5px 5px 0 color-mix(in srgb,var(--c),#17110d 45%);overflow:hidden;color:#17110d;display:grid;place-items:center}
+.slab img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.slab .no{font-size:13px;font-weight:750;line-height:1.2;text-align:center;padding:8px;display:grid;gap:8px;justify-items:center}
+.slab .no svg{width:44px}
+.slab em{position:absolute;left:0;right:0;bottom:0;background:#17110d;color:#fff;font-style:normal;font-size:13px;font-weight:700;text-align:center;padding:4px 2px;line-height:1.2}
+.slab .play{position:absolute;width:46px;height:46px;border-radius:50%;background:#fff;box-shadow:0 4px 0 #17110d;display:grid;place-items:center}
+.card h3{font-size:19px;line-height:1.14;margin:4px 0 8px;overflow-wrap:anywhere}
+.meta{font-size:14px;color:var(--soft);font-weight:600}
+.st{display:inline-block;padding:3px 10px;border-radius:8px;font-size:14px;font-weight:750;border:2px solid currentColor}.st.ok{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.miss{font-size:14px;margin:9px 0 0;color:var(--hot);font-weight:650;line-height:1.35}
+.none{grid-column:1/-1;padding:40px 0;font-size:18px}
+
+dialog{border:0;padding:0;margin:auto;width:min(1060px,100%);max-width:100%;max-height:100dvh;background:var(--bg);color:var(--ink);border-radius:26px;overflow:auto;overscroll-behavior:contain}
+dialog::backdrop{background:#17110dbf}
+.top{position:sticky;top:0;z-index:3;display:flex;gap:10px;justify-content:space-between;align-items:center;padding:12px 18px;background:var(--c);color:#17110d;font-weight:800}
+.top .btn{background:#fff;color:#17110d;border-color:#17110d;box-shadow:0 3px 0 #17110d}
+.two{display:grid;grid-template-columns:minmax(0,330px) minmax(0,1fr);gap:30px;padding:24px clamp(16px,3vw,32px) 34px}
+.two video{width:100%;border-radius:18px;background:#000;display:block;aspect-ratio:9/16}
+.big{border-radius:18px;box-shadow:7px 7px 0 color-mix(in srgb,var(--c),#17110d 45%);max-width:300px}.big .no{font-size:16px}
+.blk{padding-block:14px;border-top:2px solid var(--line)}.blk:first-child{border:0;padding-top:0}
+.blk header{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}.blk h3{font-size:17px}
+.blk p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-width:68ch}.blk .t{font-size:clamp(24px,3vw,32px);font-weight:850;line-height:1.1;letter-spacing:-.03em}
+.copy{min-height:44px;padding:0 14px;border-radius:10px;border:2px solid var(--line);background:none;font-weight:700;font-size:15px}
+.gap{color:var(--hot);font-weight:700}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.f{display:grid;gap:16px;padding:22px clamp(16px,3vw,32px) 34px}.f label{display:grid;gap:5px;font-weight:750}.f small{font-weight:500;color:var(--soft);font-size:14px}.f textarea{resize:vertical;line-height:1.5}
+.half{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:700;z-index:99;max-width:calc(100% - 32px);border:0;margin:0}
+@media(max-width:760px){dialog{border-radius:0;min-height:100dvh}.two,.half{grid-template-columns:minmax(0,1fr)}.two video,.big{max-width:270px;margin-inline:auto;width:100%}}
+</style>
+</head>
+<body>
+
+<header id="stage">
+  <canvas id="cv" aria-label="3D characters, one for each category. Drag to turn, tap one to filter."></canvas>
+  <img id="flat" src="logo.png" alt="Axon Stream AI logo" hidden>
+  <button class="btn" id="themeBtn" type="button" aria-label="Toggle color theme">Theme</button>
+  <div class="say"><h1>Axon Stream AI video library</h1><p id="sum">Opening your library</p></div>
+  <div class="turn">
+    <button class="btn" id="prev" type="button" aria-label="Previous category">&larr;</button>
+    <b id="now" aria-live="polite">All videos</b>
+    <button class="btn" id="next" type="button" aria-label="Next category">&rarr;</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="tools" aria-label="Filters">
+    <div class="chips" id="chips"></div>
+    <div class="row">
+      <input id="q" type="search" placeholder="Search titles, descriptions, transcripts" aria-label="Search">
+      <select id="fmt" aria-label="Format"><option value="">Shorts and long</option><option>Shorts</option><option>Long video</option></select>
+      <select id="stat" aria-label="Status"><option value="">Any status</option><option value="done">Video ready</option><option value="todo">Script only</option><option value="thumb">Missing thumbnail</option><option value="gap">Missing any detail</option></select>
+      <button class="btn main" id="add" type="button">Add a video</button>
+    </div>
+  </section>
+  <h2 id="count" style="font-size:22px;padding-top:14px" aria-live="polite"></h2>
+  <section id="grid" aria-label="Videos"></section>
+</main>
+
+<dialog id="dlg" aria-label="Video"></dialog>
+<div id="toast" role="status" hidden></div>
+
+<script src="base.js"></script>
+<script src="blob-client.bundle.js"></script>
+<script>
+{
+const CATS=[['All videos','#ff8a1f'],['Claude','#b79cff'],['GitHub','#7db4ff'],['AI tools','#4fdcc8'],['YouTube growth','#ff8f8f'],['Video animation','#ffc94a'],['Gaming','#7fe08f']];
+const col=c=>(CATS.find(q=>q[0]===c)||CATS[0])[1],id=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const FIELDS=[['title','Title'],['description','Description'],['hashtags','Hashtags'],['tags','Tags'],['transcript','Transcript']];
+let V=[],loaded=false,errMsg='',db=null,assets=null,cat='All videos',open=null,edit=null,busy=false,passcodeRequired=false;
+const catsOf=v=>Array.isArray(v.categories)?v.categories:[];
+const blob=k=>{if(!k)return'';if(/^(https?:|blob:|data:|\/)/i.test(k))return k;return'/_blob/'+encodeURIComponent(k)};
+const done=v=>!!v.video,mainCol=v=>col(catsOf(v)[0]);
+const missing=v=>[...FIELDS.filter(f=>f[0]!=='transcript'||!done(v)).filter(f=>!String(v[f[0]]||'').trim()).map(f=>f[1].toLowerCase()),...(v.thumb?[]:['thumbnail']),...(v.video?[]:['video'])];
+const toast=m=>{const t=id('toast');if(id('dlg').open)id('dlg').append(t);else document.body.append(t);t.textContent=m;t.hidden=false;clearTimeout(toast.k);toast.k=setTimeout(()=>t.hidden=true,3200)};
+const NOPIC='<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="9" width="38" height="30" rx="6"/><circle cx="16" cy="19" r="3"/><path d="M8 35l11-10 8 7 5-5 9 8M4 44L44 4"/></svg>';
+const PLAY='<span class="play"><svg width="20" viewBox="0 0 20 22"><path d="M3 2l15 9-15 9z" fill="#17110d"/></svg></span>';
+const pic=(v,big)=>`<span class="slab${big?' big':''}">${v.thumb?`<img src="${esc(blob(v.thumb))}" alt="Thumbnail">`:v.poster?`<img src="${esc(blob(v.poster))}" alt="Frame from the video"><em>Thumbnail missing</em>`:`<span class="no">${NOPIC}Thumbnail missing</span>`}${done(v)&&!big?PLAY:''}</span>`;
+const list=()=>{const q=id('q').value.trim().toLowerCase(),f=id('fmt').value,s=id('stat').value;return V.filter(v=>(cat==='All videos'||catsOf(v).includes(cat))&&(!f||v.format===f)&&(!s||(s==='done'?done(v):s==='todo'?!done(v):s==='thumb'?!v.thumb:missing(v).length))&&(!q||[v.title,v.label,v.heading,v.description,v.transcript,v.hashtags,v.tags].join(' ').toLowerCase().includes(q))).sort((a,b)=>done(b)-done(a)||(a.order??0)-(b.order??0))};
+
+// Theme toggle (uses existing :root[data-theme=light|dark] tokens)
+const applyTheme=t=>{if(t==='light'||t==='dark'){document.documentElement.dataset.theme=t;try{localStorage.setItem('axon_theme',t)}catch{}}else{delete document.documentElement.dataset.theme;try{localStorage.removeItem('axon_theme')}catch{}}const dark=t==='dark'||(!t&&matchMedia('(prefers-color-scheme:dark)').matches);id('themeBtn').textContent=dark?'Light mode':'Dark mode'};
+try{applyTheme(localStorage.getItem('axon_theme')||'')}catch{applyTheme('')}
+id('themeBtn').onclick=()=>{const dark=document.documentElement.dataset.theme==='dark'||(!document.documentElement.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches);applyTheme(dark?'light':'dark')};
+
+const draw=()=>{const L=list(),n=V.filter(done).length;
+ id('chips').innerHTML=CATS.map(([c,k])=>`<button type="button" class="chip" style="--c:${k}" data-cat="${c}" aria-pressed="${c===cat}">${c}<i>${c==='All videos'?V.length:V.filter(v=>catsOf(v).includes(c)).length}</i></button>`).join('');
+ id('sum').textContent=errMsg?errMsg:!loaded?'Opening your library':V.length?`${n} finished ${n===1?'video':'videos'} and ${V.length-n} scripts waiting. Turn the characters to pick a category.`:'Your library is empty. Add your first video below.';
+ id('count').textContent=loaded?`${L.length} ${L.length===1?'video':'videos'}${cat==='All videos'?'':' in '+cat}`:'';
+ id('grid').innerHTML=!loaded?'':L.length?L.map(v=>{const m=missing(v);return`<button type="button" class="card" data-id="${esc(v.id)}" style="--c:${mainCol(v)}">${pic(v)}<span><span class="meta">${esc(v.label||'Video')}, ${esc(v.format||'Shorts')}</span><h3>${esc(v.title||'Untitled video')}</h3><span class="st${done(v)?' ok':''}">${done(v)?'Video ready':String(v.transcript||'').trim()?'Script ready':'Draft'}</span><p class="miss">${m.length?'Missing: '+m.join(', '):''}</p><span class="meta">${esc(catsOf(v).join(', '))}</span></span></button>`}).join(''):`<p class="none">No videos match these filters. Clear the search or choose All videos.</p>`};
+const setCat=(c,fromStage)=>{cat=c;id('stage').style.setProperty('--st',col(c));id('now').textContent=c;draw();if(!fromStage)window.turnTo?.(CATS.findIndex(q=>q[0]===c))};
+window.LIB={CATS,setCat};
+const block=(k,n,v,cls='')=>{const s=String(v[k]||'').trim();return`<section class="blk"><header><h3>${n}</h3>${s?`<button type="button" class="copy" data-copy="${k}">Copy</button>`:''}</header>${s?`<p class="${cls}">${esc(s)}</p>`:`<p class="gap">Missing</p>`}</section>`};
+const view=v=>{open=v.id;edit=null;const d=id('dlg');d.style.setProperty('--c',mainCol(v));
+ d.innerHTML=`<div class="top"><span>${esc(v.label||'Video')}, ${esc(v.format||'Shorts')}</span><button type="button" class="btn" data-x>Close</button></div><div class="two"><div>${done(v)?`<video controls playsinline preload="metadata" ${v.poster?`poster="${esc(blob(v.poster))}"`:''} src="${esc(blob(v.video))}"></video>${v.thumb?`<div style="margin-top:22px">${pic(v,1)}</div>`:'<p class="gap" style="margin:14px 0 0">Thumbnail missing</p>'}`:pic(v,1)}
+ <div class="acts">${assets?`<button type="button" class="btn" data-up="thumb">${v.thumb?'Change':'Add'} thumbnail</button><button type="button" class="btn" data-up="video">${v.video?'Change':'Add'} video</button>`:''}</div></div>
+ <div>${block('title','Title',v,'t')}${v.heading?block('heading','Hook text',v):''}${block('description','Description',v)}${block('hashtags','Hashtags',v)}${block('tags','Tags',v)}${done(v)?'':block('transcript','Transcript',v)}<section class="blk"><header><h3>Categories</h3></header><p>${esc(catsOf(v).join(', '))||'<span class="gap">Missing</span>'}</p></section>
+ <div class="acts"><button type="button" class="btn main" data-copy="all">Copy title, description and hashtags</button><button type="button" class="btn" data-edit>Edit</button><button type="button" class="btn" data-del>Delete</button></div></div></div>`;
+ if(!d.open)d.showModal();d.scrollTop=0;try{history.replaceState(null,'','#v-'+encodeURIComponent(v.id))}catch{}};
+const form=v=>{const n=!v.id;edit={...v,categories:[...catsOf(v)]};const d=id('dlg');d.style.setProperty('--c',mainCol(v));const ta=(k,l,r,h)=>`<label for="f-${k}">${l}${h?`<small>${h}</small>`:''}<textarea id="f-${k}" rows="${r}">${esc(v[k])}</textarea></label>`;
+ d.innerHTML=`<div class="top"><span>${n?'Add a video':'Edit '+esc(v.label||'video')}</span><button type="button" class="btn" data-x>Cancel</button></div><form class="f" id="form"><label for="f-title">Title<input id="f-title" value="${esc(v.title)}" required></label><div class="half"><label for="f-label">Label<input id="f-label" value="${esc(v.label)}" placeholder="Video 27"></label><label for="f-format">Format<select id="f-format"><option${v.format!=='Long video'?' selected':''}>Shorts</option><option${v.format==='Long video'?' selected':''}>Long video</option></select></label></div>
+ <div><b>Categories</b><div class="chips" style="margin-top:7px">${CATS.slice(1).map(([c,k])=>`<button type="button" class="chip" style="--c:${k}" data-tog="${c}" aria-pressed="${edit.categories.includes(c)}">${c}</button>`).join('')}</div></div>
+ ${ta('heading','Hook text',2,'Words on the thumbnail or first frame. Optional.')}${ta('description','Description',7)}${ta('hashtags','Hashtags',2)}${ta('tags','Tags',2,'Separate with commas')}${ta('transcript','Transcript',10,v.video?'Kept here. The page shows the video in its place.':'')}<p style="margin:0;color:var(--soft)">Leave anything empty that you don't have yet. ${n?'You can add the thumbnail and video after saving.':''}</p><div class="acts" style="margin:0"><button type="submit" class="btn main" id="save">Save video</button></div></form>`;if(!d.open)d.showModal();d.scrollTop=0};
+const grab=()=>{if(!edit)return null;const o={...edit};for(const k of['title','label','format','heading','description','hashtags','tags','transcript']){const e=id('f-'+k);if(e)o[k]=e.value}return o};
+const save=async(i,patch)=>{if(!db){toast('Saving is not available in this view');return false}busy=true;try{const{id:_,...p}=patch;await db.doc('videos/'+i).set(p,{merge:true});return true}catch(e){toast('Could not save. '+(e?.message||'Try again.'));return false}finally{busy=false}};
+const upload=(v,kind)=>{const i=document.createElement('input');i.type='file';i.accept=kind==='video'?'video/mp4,video/webm':'image/png,image/jpeg,image/webp';i.onchange=async()=>{const f=i.files[0];if(!f)return;const limit=kind==='video'?32:10;if(f.size>limit*1048576){toast(`That file is over ${limit} MB. Please make it smaller first.`);return}toast('Uploading '+f.name);try{const a=await assets.upload(f,kind);if(await save(v.id,{[kind]:a.id})){toast(kind==='video'?'Video added':'Thumbnail added');const w=V.find(q=>q.id===v.id);if(w){w[kind]=a.id;draw();if(open===v.id&&!edit)view(w)}}}catch(e){toast(e?.message||'Upload failed. Try again.')}};i.click()};
+const shut=()=>{open=edit=null;id('dlg').close()};
+id('dlg').addEventListener('close',()=>{open=edit=null;id('dlg').querySelector('video')?.pause();document.body.append(id('toast'));id('dlg').innerHTML='';try{history.replaceState(null,'',location.pathname+location.search)}catch{}});
+id('dlg').addEventListener('submit',async e=>{e.preventDefault();const o=grab();if(!o.title.trim()){toast('Please add a title');return}const n=!o.id,i=o.id||'x'+Date.now().toString(36);if(n)o.order=Math.max(0,...V.map(v=>v.order??0))+1;delete o._;id('save').disabled=true;if(await save(i,o)){const w={...o,id:i},k=V.findIndex(v=>v.id===i);k<0?V.push(w):V[k]=w;draw();view(w);toast('Saved')}else if(id('save'))id('save').disabled=false});
+id('dlg').addEventListener('click',async e=>{const b=e.target.closest('button'),v=V.find(q=>q.id===(open||edit?.id));if(!b){if(e.target===id('dlg')&&!edit)shut();return}
+ if('x' in b.dataset){edit&&edit.id?view(V.find(q=>q.id===edit.id)):shut()}else if(b.dataset.tog){const c=b.dataset.tog,k=edit.categories.indexOf(c);k<0?edit.categories.push(c):edit.categories.splice(k,1);b.setAttribute('aria-pressed',k<0)}
+ else if('edit' in b.dataset)form(v);else if(b.dataset.up)upload(v,b.dataset.up);
+ else if('del' in b.dataset){if(!db){toast('Deleting is not available in this view');return}if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to delete';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='Delete'}},4000);return}try{await db.doc('videos/'+v.id).delete();V=V.filter(q=>q.id!==v.id);shut();draw();toast('Deleted')}catch(x){toast('Could not delete. '+(x?.message||''))}}
+ else if(b.dataset.copy){const k=b.dataset.copy,s=k==='all'?[v.title,v.description,v.hashtags].filter(Boolean).join('\n\n'):v[k];try{await navigator.clipboard.writeText(s);toast('Copied')}catch{toast('Copying is blocked here. Select the text instead.')}}});
+id('grid').onclick=e=>{const b=e.target.closest('.card'),v=b&&V.find(q=>q.id===b.dataset.id);if(v)view(v)};
+if(matchMedia('(hover:hover) and (prefers-reduced-motion:no-preference)').matches){id('grid').addEventListener('pointermove',e=>{const c=e.target.closest('.card');if(!c)return;const r=c.getBoundingClientRect();c.style.setProperty('--ry',((e.clientX-r.left)/r.width-.5)*9+'deg');c.style.setProperty('--rx',(.5-(e.clientY-r.top)/r.height)*9+'deg')});id('grid').addEventListener('pointerout',e=>{const c=e.target.closest('.card');if(c&&!c.contains(e.relatedTarget)){c.style.removeProperty('--rx');c.style.removeProperty('--ry')}})}
+id('chips').onclick=e=>{const b=e.target.closest('[data-cat]');if(b)setCat(b.dataset.cat)};
+for(const k of['q','fmt','stat'])id(k).addEventListener('input',draw);
+id('add').onclick=()=>{open=null;form({title:'',label:'',format:'Shorts',categories:cat==='All videos'?[]:[cat]})};
+const step=n=>{const i=CATS.findIndex(q=>q[0]===cat);setCat(CATS[(i+n+CATS.length)%CATS.length][0])};id('prev').onclick=()=>step(-1);id('next').onclick=()=>step(1);
+addEventListener('keydown',e=>{if(id('dlg').open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;if(e.key==='ArrowLeft')step(-1);if(e.key==='ArrowRight')step(1)});
+const byHash=()=>{const m=/^#v-([\w-]+)$/.exec(location.hash),v=m&&V.find(q=>q.id===m[1]);if(v&&open!==v.id&&!edit)view(v)};addEventListener('hashchange',byHash);
+const hot=self.claude?.hot;let back=null;
+hot?.snapshot(()=>({cat,q:id('q').value,fmt:id('fmt').value,stat:id('stat').value,open,edit:grab()}));
+const start=(d={})=>{if(d.cat){id('q').value=d.q||'';id('fmt').value=d.fmt||'';id('stat').value=d.stat||'';setCat(d.cat)}if(d.edit||d.open)back=d;draw()};
+hot?.ready?hot.ready(start):start(hot?.data??{});
+
+// Passcode helper (only prompted if LIBRARY_PASSCODE is configured on Vercel)
+const getPasscode=(force=false)=>{if(!passcodeRequired)return'';let p='';try{p=force?'':sessionStorage.getItem('axon_passcode')||''}catch{}if(!p){p=window.prompt('Enter library passcode to edit or upload:')||'';if(p){try{sessionStorage.setItem('axon_passcode',p)}catch{}}}return p};
+
+// Vercel Blob API adapter (/api/videos + /api/upload via @vercel/blob/client)
+const createVercelAdapter=()=>({
+  db:{
+    doc(path){
+      const docId=path.replace(/^videos\//,'');
+      return{
+        async set(patch){
+          const run=async force=>{
+            const headers={'Content-Type':'application/json'};
+            const code=getPasscode(force);
+            if(code)headers['x-library-passcode']=code;
+            const res=await fetch('/api/videos',{method:'POST',headers,body:JSON.stringify({...patch,id:docId})});
+            if(res.status===401&&!force){passcodeRequired=true;return run(true)}
+            if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.error||`HTTP ${res.status}`)}
+            return res.json();
+          };
+          return run(false);
+        },
+        async delete(){
+          const run=async force=>{
+            const headers={};
+            const code=getPasscode(force);
+            if(code)headers['x-library-passcode']=code;
+            const res=await fetch('/api/videos?id='+encodeURIComponent(docId),{method:'DELETE',headers});
+            if(res.status===401&&!force){passcodeRequired=true;return run(true)}
+            if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.error||`HTTP ${res.status}`)}
+            return res.json();
+          };
+          return run(false);
+        }
+      };
+    }
+  },
+  assets:{
+    async upload(file,kind='thumb'){
+      if(!window.VercelBlobClient?.upload)throw new Error('Blob upload client failed to load.');
+      const ext=(file.name.split('.').pop()||'bin').toLowerCase().replace(/[^a-z0-9]/g,'')||'bin';
+      const safeName=`uploads/${kind}/${Date.now().toString(36)}.${ext}`;
+      const run=async force=>{
+        const headers={};
+        const code=getPasscode(force);
+        if(code)headers['x-library-passcode']=code;
+        try{
+          const uploaded=await window.VercelBlobClient.upload(safeName,file,{
+            access:'public',
+            handleUploadUrl:'/api/upload',
+            clientPayload:JSON.stringify({kind}),
+            headers,
+            multipart:file.size>4*1024*1024,
+          });
+          return{id:uploaded.url};
+        }catch(err){
+          if(!force&&/passcode|401/i.test(err?.message||'')){passcodeRequired=true;return run(true)}
+          throw err;
+        }
+      };
+      return run(false);
+    }
+  }
+});
+
+// Local browser fallback (localStorage + object URLs) when running static without /api
+const createLocalAdapter=()=>{
+  const KEY='axon_stream_videos_v1';
+  const read=()=>{try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch{return[]}};
+  const write=arr=>{try{localStorage.setItem(KEY,JSON.stringify(arr))}catch{}};
+  return{
+    initial:read(),
+    db:{
+      doc(path){
+        const docId=path.replace(/^videos\//,'');
+        return{
+          async set(patch){const arr=read(),idx=arr.findIndex(x=>x.id===docId);const next={...(idx>=0?arr[idx]:{}),...patch,id:docId};idx>=0?arr[idx]=next:arr.push(next);write(arr)},
+          async delete(){write(read().filter(x=>x.id!==docId))}
+        };
+      }
+    },
+    assets:{
+      async upload(file){return{id:URL.createObjectURL(file)}}
+    }
+  };
+};
+
+(async()=>{
+  const say=m=>{errMsg=m;loaded=true;draw()};
+  const restore=()=>{if(back?.edit)form(back.edit);else if(back?.open){const v=V.find(q=>q.id===back.open);v&&view(v)}else byHash()};
+  const slow=setTimeout(()=>{if(!loaded)id('sum').textContent='Still opening your library. Check your connection if this takes long.'},10000);
+
+  if(self.claude?.use){
+    claude.use('assets').then(a=>{assets=a;const v=V.find(q=>q.id===open);if(v&&!edit&&!id('dlg').querySelector('video'))view(v)}).catch(()=>{});
+    db=await claude.use('db');
+    if(!db){clearTimeout(slow);return say('Sign in to Claude to load your videos.')}
+    let first=true;
+    db.collection('videos').limit(500).onSnapshot(s=>{clearTimeout(slow);errMsg='';V=s.docs.map(x=>({...x.data(),id:x.id}));loaded=true;draw();if(first&&(V.length||!s.metadata?.fromCache)){first=false;restore()}},e=>{clearTimeout(slow);say('Could not load your videos. '+(e?.message||''))});
+    return;
+  }
+
+  try{
+    const res=await fetch('/api/videos',{cache:'no-store'});
+    if(res.ok&&res.headers.get('content-type')?.includes('application/json')){
+      const data=await res.json();
+      clearTimeout(slow);
+      const adapter=createVercelAdapter();
+      db=adapter.db;assets=adapter.assets;
+      passcodeRequired=Boolean(data.passcodeRequired);
+      V=Array.isArray(data.videos)?data.videos:[];
+      loaded=true;draw();restore();
+      return;
+    }
+    if(res.status>=500){
+      const err=await res.json().catch(()=>({}));
+      clearTimeout(slow);
+      return say('Could not connect to Vercel Blob storage. '+(err.error||'Check BLOB_READ_WRITE_TOKEN in Vercel settings.'));
+    }
+  }catch{}
+
+  // Static preview fallback (no /api server running)
+  clearTimeout(slow);
+  const local=createLocalAdapter();
+  db=local.db;assets=local.assets;
+  V=local.initial;loaded=true;draw();restore();
+})();
+}
+</script>
+<script src="three.bundle.js"></script>
+<script src="stage3d.js"></script>
+<script src="cast3d.js"></script>
+<script src="stage.js"></script>
+</body>
+</html>
