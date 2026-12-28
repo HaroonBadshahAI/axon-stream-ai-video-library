@@ -1,6 +1,7 @@
-import { del, get, put } from '@vercel/blob';
+import { del, list, put } from '@vercel/blob';
 
-const INDEX_PATH = 'data/videos.json';
+const SNAPSHOT_PREFIX = 'data/index-';
+const LEGACY_INDEX_PATH = 'data/videos.json';
 const ALLOWED_FIELDS = new Set([
   'id',
   'title',
@@ -57,22 +58,53 @@ export function sanitizePatch(raw) {
 }
 
 export async function readVideos() {
-  const result = await get(INDEX_PATH, { access: 'public', useCache: false });
-  if (!result || result.statusCode !== 200 || !result.stream) {
+  const { blobs } = await list({ prefix: 'data/' });
+  const snapshots = blobs
+    .filter((b) => b.pathname.startsWith(SNAPSHOT_PREFIX))
+    .sort((a, b) => b.pathname.localeCompare(a.pathname));
+
+  const target =
+    snapshots[0] || blobs.find((b) => b.pathname === LEGACY_INDEX_PATH);
+  if (!target) {
     return [];
   }
-  const data = await new Response(result.stream).json();
+
+  const res = await fetch(target.url, { cache: 'no-store' });
+  if (res.status === 404) return [];
+  if (!res.ok) {
+    throw new Error(`Failed to fetch library snapshot (${res.status})`);
+  }
+  const data = await res.json();
   return Array.isArray(data) ? data : [];
 }
 
 export async function writeVideos(videos) {
-  await put(INDEX_PATH, JSON.stringify(videos), {
+  const { blobs } = await list({ prefix: 'data/' });
+  const staleUrls = blobs
+    .filter(
+      (b) =>
+        b.pathname.startsWith(SNAPSHOT_PREFIX) ||
+        b.pathname === LEGACY_INDEX_PATH,
+    )
+    .map((b) => b.url);
+
+  const stamp = String(Date.now()).padStart(15, '0');
+  const rand = Math.random().toString(36).slice(2, 8);
+  const pathname = `${SNAPSHOT_PREFIX}${stamp}-${rand}.json`;
+
+  await put(pathname, JSON.stringify(videos), {
     access: 'public',
-    allowOverwrite: true,
     addRandomSuffix: false,
     contentType: 'application/json',
-    cacheControlMaxAge: 0,
   });
+
+  if (staleUrls.length) {
+    try {
+      await del(staleUrls);
+    } catch (error) {
+      console.error('Failed to prune old index snapshots:', error);
+    }
+  }
 }
 
 export async function deleteBlobUrls(urls) {
