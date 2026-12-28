@@ -220,19 +220,23 @@ window.WorldTex = (() => {
     g.roundRect(10, 10, W - 24, H - 30, 32);
     g.stroke();
 
-    // Title
+    // Count pill on right (measure first so title never overlaps it)
+    g.font = '800 24px Archivo, system-ui, sans-serif';
+    const badgeW = Math.max(122, g.measureText(countText).width + 36);
+    const maxTitleW = W - 54 - badgeW - 48;
+
+    // Title (auto-clamped to fit cleanly left of badge)
     g.fillStyle = '#17110d';
-    g.font = '850 42px Archivo, system-ui, sans-serif';
+    g.font = '850 38px Archivo, system-ui, sans-serif';
+    g.textAlign = 'left';
     g.textBaseline = 'middle';
-    g.fillText(title, 54, 68);
+    g.fillText(title, 52, 68, maxTitleW);
 
     // Subtitle
     g.fillStyle = '#6b5b4e';
-    g.font = '600 24px Archivo, system-ui, sans-serif';
-    g.fillText(subtitle, 54, 118);
+    g.font = '600 22px Archivo, system-ui, sans-serif';
+    g.fillText(subtitle, 52, 118, maxTitleW);
 
-    // Count pill on right
-    const badgeW = Math.max(118, g.measureText(countText).width + 38);
     g.fillStyle = discovered ? accentHex : '#f0e4d7';
     g.beginPath();
     g.roundRect(W - 34 - badgeW, 38, badgeW, 52, 18);

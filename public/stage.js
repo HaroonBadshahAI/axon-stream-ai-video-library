@@ -13,7 +13,7 @@ const ZONE_META = [
   { cat: 'AI tools', sub: 'Synth & Bot Lab', pos: [0.0, 0, -5.8], rotY: 0.0, lookAt: [0.0, 0, -5.8] },
   { cat: 'YouTube growth', sub: 'Analytics Control Wall', pos: [3.5, 0, -5.1], rotY: -0.45, lookAt: [3.5, 0, -5.1] },
   { cat: 'Video animation', sub: 'Cinema Director Bay', pos: [6.1, 0, -2.0], rotY: -0.92, lookAt: [6.1, 0, -2.0] },
-  { cat: 'Gaming', sub: 'Neon Arcade Lounge', pos: [5.0, 0, 2.85], rotY: -2.05, lookAt: [5.0, 0, 2.85] },
+  { cat: 'Gaming', sub: 'Neon Arcade Lounge', pos: [5.0, 0, 2.85], rotY: -0.78, lookAt: [5.0, 0, 2.85] },
 ];
 
 const run = () => {
@@ -178,10 +178,14 @@ const run = () => {
     g.position.set(Math.sin(angle) * rPos, 0, Math.cos(angle) * rPos);
     g.rotation.y = angle + Math.PI;
 
-    // Shelf frame
+    // Shelf frame (open front: left/right/top/bottom + thin dark back panel so all books & LEDs shine!)
     g.add(
-      mkMesh(new T3.RoundedBoxGeometry(2.15, 3.15, 0.46, 2, 0.03), MAT.walnut, { at: [0, 1.58, 0] }),
-      mkMesh(new T3.BoxGeometry(1.98, 2.94, 0.38), new T3.MeshStandardMaterial({ color: '#2b1c14', roughness: 0.85 }), { at: [0, 1.58, 0.06], cast: false })
+      mkMesh(new T3.BoxGeometry(2.14, 3.16, 0.08), MAT.walnut, { at: [0, 1.58, -0.19] }),
+      mkMesh(new T3.BoxGeometry(1.98, 2.98, 0.04), new T3.MeshStandardMaterial({ color: '#2b1c14', roughness: 0.85 }), { at: [0, 1.58, -0.14], cast: false }),
+      mkMesh(new T3.RoundedBoxGeometry(0.1, 3.16, 0.46, 1, 0.02), MAT.walnut, { at: [-1.02, 1.58, 0] }),
+      mkMesh(new T3.RoundedBoxGeometry(0.1, 3.16, 0.46, 1, 0.02), MAT.walnut, { at: [1.02, 1.58, 0] }),
+      mkMesh(new T3.RoundedBoxGeometry(2.18, 0.12, 0.5, 1, 0.02), MAT.walnut, { at: [0, 3.14, 0] }),
+      mkMesh(new T3.RoundedBoxGeometry(2.14, 0.14, 0.46, 1, 0.02), MAT.walnut, { at: [0, 0.07, 0] })
     );
     const bookColors = ['#e05d44', '#f0a830', '#4f9fd8', '#7d6ee6', '#3fb38c', '#e6d5c1', '#c94c6e', '#2d3a55'];
     for (let s = 0; s < 4; s++) {
@@ -374,14 +378,17 @@ const run = () => {
       mkMesh(new T3.CylinderGeometry(0.76, 0.84, 0.14, 36), MAT.brass, { at: [0, 0.35, 0] }),
       mkMesh(new T3.TorusGeometry(0.82, 0.025, 10, 48), new T3.MeshBasicMaterial({ color: '#ff9d3b' }), { at: [0, 0.43, 0], rot: [Math.PI / 2, 0, 0], cast: false })
     );
+    const logoHolder = new T3.Group();
+    logoHolder.position.set(0, 1.32, 0);
+    logoHolder.scale.setScalar(0.32);
     const L = logo3();
-    L.scale.setScalar(0.46);
-    L.position.set(0, 1.55, 0);
-    ped.add(L);
+    logoHolder.add(L);
+    ped.add(logoHolder);
     g.add(ped);
     ped.traverse((o) => { o.userData.zoneIdx = 0; o.userData.isStation = true; });
     stationClickables.push(ped, zoneSigns[0].mesh);
     stationAnim.logo = L;
+    stationAnim.logoHolder = logoHolder;
   }
 
   // --- ZONE 1: CLAUDE (Walnut AI Research Desk + Ultrawide Monitor + Warm Lamp + Coffee Steam) ---
@@ -1312,10 +1319,10 @@ const run = () => {
 
     // 3. Animate mini-realistic studio props & 2.5D signs
     if (!still) {
-      if (stationAnim.logo) {
-        logoRun(stationAnim.logo, curZone === 0 ? 30 : 30, 0, []);
-        stationAnim.logo.position.y = 1.55 + Math.sin(q * 2.1) * 0.09;
-        stationAnim.logo.rotation.y = Math.sin(q * 0.85) * 0.45;
+      if (stationAnim.logo && stationAnim.logoHolder) {
+        logoRun(stationAnim.logo, 30, 0, []);
+        stationAnim.logoHolder.position.y = 1.28 + Math.sin(q * 2.1) * 0.08;
+        stationAnim.logoHolder.rotation.y = Math.sin(q * 0.85) * 0.45;
       }
       if (stationAnim.steam) {
         stationAnim.steam.forEach((sp, idx) => {
