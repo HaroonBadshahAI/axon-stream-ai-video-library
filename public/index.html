@@ -59,6 +59,10 @@ button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}
 .st{display:inline-block;padding:3px 10px;border-radius:8px;font-size:14px;font-weight:750;border:2px solid currentColor}.st.ok{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .miss{font-size:14px;margin:9px 0 0;color:var(--hot);font-weight:650;line-height:1.35}
 .none{grid-column:1/-1;padding:40px 0;font-size:18px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding-top:14px}
+.bar-acts{display:flex;flex-wrap:wrap;gap:8px}
+.bar-acts .btn{min-height:38px;padding:0 13px;font-size:14px;border-radius:11px;box-shadow:0 3px 0 var(--ink)}
+.bar-acts .btn:active{transform:translateY(3px);box-shadow:0 0 0 var(--ink)}
 
 dialog{border:0;padding:0;margin:auto;width:min(1060px,100%);max-width:100%;max-height:100dvh;background:var(--bg);color:var(--ink);border-radius:26px;overflow:auto;overscroll-behavior:contain}
 dialog::backdrop{background:#17110dbf}
@@ -103,7 +107,13 @@ dialog::backdrop{background:#17110dbf}
       <button class="btn main" id="add" type="button">Add a video</button>
     </div>
   </section>
-  <h2 id="count" style="font-size:22px;padding-top:14px" aria-live="polite"></h2>
+  <div class="bar">
+    <h2 id="count" style="font-size:22px" aria-live="polite"></h2>
+    <div class="bar-acts">
+      <button class="btn" id="imp" type="button">Import JSON</button>
+      <button class="btn" id="exp" type="button">Export JSON</button>
+    </div>
+  </div>
   <section id="grid" aria-label="Videos"></section>
 </main>
 
@@ -175,12 +185,88 @@ hot?.snapshot(()=>({cat,q:id('q').value,fmt:id('fmt').value,stat:id('stat').valu
 const start=(d={})=>{if(d.cat){id('q').value=d.q||'';id('fmt').value=d.fmt||'';id('stat').value=d.stat||'';setCat(d.cat)}if(d.edit||d.open)back=d;draw()};
 hot?.ready?hot.ready(start):start(hot?.data??{});
 
+// Export & Import JSON helpers (supports arrays, { videos: [...] }, or ID-keyed maps)
+const parseImported=raw=>{
+  let arr=[];
+  if(Array.isArray(raw))arr=raw;
+  else if(raw&&typeof raw==='object'){
+    if(Array.isArray(raw.videos))arr=raw.videos;
+    else if(Array.isArray(raw.items))arr=raw.items;
+    else if(Array.isArray(raw.docs))arr=raw.docs;
+    else if(raw.title||raw.label)arr=[raw];
+    else arr=Object.entries(raw).filter(([,v])=>v&&typeof v==='object').map(([k,v])=>({id:k,...v}));
+  }
+  return arr.filter(x=>x&&typeof x==='object').map(x=>{
+    const item={...x};
+    if(typeof item.categories==='string')item.categories=item.categories.split(',').map(s=>s.trim()).filter(Boolean);
+    if(!Array.isArray(item.categories))item.categories=[];
+    if(!item.format)item.format='Shorts';
+    return item;
+  }).filter(x=>String(x.title||'').trim()||String(x.label||'').trim());
+};
+
+id('exp').onclick=()=>{
+  const payload={exportedAt:new Date().toISOString(),version:1,videos:V};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));
+  const a=document.createElement('a');
+  a.href=url;a.download=`axon-stream-videos-${new Date().toISOString().slice(0,10)}.json`;
+  document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  toast(`Exported ${V.length} ${V.length===1?'video':'videos'}`);
+};
+
+id('imp').onclick=()=>{
+  if(!db){toast('Importing is not available in this view');return}
+  const i=document.createElement('input');i.type='file';i.accept='.json,application/json';
+  i.onchange=async()=>{
+    const f=i.files[0];if(!f)return;
+    try{
+      const parsed=JSON.parse(await f.text());
+      const items=parseImported(parsed);
+      if(!items.length){toast('No valid video entries found in that JSON file.');return}
+      toast(`Importing ${items.length} ${items.length===1?'video':'videos'}...`);
+      if(typeof db.bulkImport==='function'){
+        const res=await db.bulkImport(items);
+        if(Array.isArray(res?.videos))V=res.videos;
+        draw();
+        toast(`Imported ${res?.imported??items.length} ${(res?.imported??items.length)===1?'video':'videos'}`);
+      }else{
+        let maxOrder=Math.max(0,...V.map(v=>v.order??0));
+        for(let idx=0;idx<items.length;idx++){
+          const item=items[idx];
+          const vid=(typeof item.id==='string'&&/^[\w-]{1,64}$/.test(item.id.trim()))?item.id.trim():'imp_'+Date.now().toString(36)+'_'+idx.toString(36);
+          const{id:_,...patch}=item;
+          if(patch.order===undefined&&!V.some(v=>v.id===vid))patch.order=++maxOrder;
+          await db.doc('videos/'+vid).set(patch,{merge:true});
+          const w={...patch,id:vid},k=V.findIndex(v=>v.id===vid);
+          k<0?V.push(w):V[k]=w;
+        }
+        draw();
+        toast(`Imported ${items.length} ${items.length===1?'video':'videos'}`);
+      }
+    }catch(e){toast('Could not import JSON. '+(e?.message||'Check the file format.'))}
+  };
+  i.click();
+};
+
 // Passcode helper (only prompted if LIBRARY_PASSCODE is configured on Vercel)
 const getPasscode=(force=false)=>{if(!passcodeRequired)return'';let p='';try{p=force?'':sessionStorage.getItem('axon_passcode')||''}catch{}if(!p){p=window.prompt('Enter library passcode to edit or upload:')||'';if(p){try{sessionStorage.setItem('axon_passcode',p)}catch{}}}return p};
 
 // Vercel Blob API adapter (/api/videos + /api/upload via @vercel/blob/client)
 const createVercelAdapter=()=>({
   db:{
+    async bulkImport(videos){
+      const run=async force=>{
+        const headers={'Content-Type':'application/json'};
+        const code=getPasscode(force);
+        if(code)headers['x-library-passcode']=code;
+        const res=await fetch('/api/videos',{method:'POST',headers,body:JSON.stringify({bulk:true,videos})});
+        if(res.status===401&&!force){passcodeRequired=true;return run(true)}
+        if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.error||`HTTP ${res.status}`)}
+        return res.json();
+      };
+      return run(false);
+    },
     doc(path){
       const docId=path.replace(/^videos\//,'');
       return{

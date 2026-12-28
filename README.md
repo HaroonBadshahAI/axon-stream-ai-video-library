@@ -5,9 +5,13 @@ A YouTube content library and script bank featuring an interactive 3D Three.js c
 ## Architecture
 
 - **`public/`** — Static frontend (`index.html`, Three.js 3D turntable in `stage.js` / `cast3d.js` / `stage3d.js`, fonts, logo, and bundled `@vercel/blob/client`).
-- **`api/videos.js`** — Vercel Node.js Function (`GET`, `POST`, `DELETE`) storing library metadata in Vercel Blob (`data/videos.json`) and automatically cleaning up replaced/deleted media blobs.
+- **`api/videos.js`** — Vercel Node.js Function (`GET`, `POST`, `DELETE`) storing library metadata in Vercel Blob (`data/videos.json`), supporting single-item edits and atomic bulk JSON imports (`{ bulk: true, videos }`), and automatically cleaning up replaced/deleted media blobs.
 - **`api/upload.js`** — Vercel Node.js Function generating scoped client upload tokens via `@vercel/blob/client` (`handleUpload`) for direct browser uploads up to 32 MB for videos and 10 MB for thumbnails.
 - **`scripts/build.mjs`** — Bundles `@vercel/blob/client` into `public/blob-client.bundle.js` during `npm run build`.
+
+## Import & Export JSON
+
+Use the **Import JSON** and **Export JSON** buttons above the video grid to migrate your existing library from Claude (supports arrays, `{ videos: [...] }`, or ID-keyed maps) or download full JSON backups anytime.
 
 ## Environment Variables (Vercel)
 

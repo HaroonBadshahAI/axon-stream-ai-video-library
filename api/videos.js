@@ -48,6 +48,50 @@ export async function POST(request) {
 
   try {
     const body = await request.json();
+
+    // Bulk JSON import: upsert up to 500 records in one atomic write
+    if (body?.bulk && Array.isArray(body.videos)) {
+      const incoming = body.videos.slice(0, 500);
+      const videos = await readVideos();
+      const byId = new Map(videos.map((item) => [item.id, item]));
+      let maxOrder = videos.reduce((m, v) => Math.max(m, Number(v.order) || 0), 0);
+      let imported = 0;
+
+      for (let i = 0; i < incoming.length; i++) {
+        const raw = incoming[i];
+        if (!raw || typeof raw !== 'object') continue;
+        const patch = sanitizePatch(raw);
+        const rawId = typeof raw.id === 'string' ? raw.id.trim() : '';
+        const id = ID_RE.test(rawId)
+          ? rawId
+          : 'imp_' + Date.now().toString(36) + '_' + i.toString(36);
+        delete patch.id;
+
+        if (!String(patch.title || '').trim() && !String(patch.label || '').trim()) {
+          continue;
+        }
+        if (patch.order === undefined && !byId.has(id)) {
+          patch.order = ++maxOrder;
+        }
+
+        const prev = byId.get(id) || {};
+        byId.set(id, {
+          ...prev,
+          ...patch,
+          id,
+          updatedAt: new Date().toISOString(),
+        });
+        imported++;
+      }
+
+      const nextList = [...byId.values()];
+      await writeVideos(nextList);
+
+      metric('library.videos.import', 1, { outcome: 'success' });
+      metric('library.videos.import_count', imported);
+      return json({ ok: true, imported, videos: nextList });
+    }
+
     const id = typeof body?.id === 'string' ? body.id.trim() : '';
     if (!ID_RE.test(id)) {
       metric('library.videos.save', 1, { outcome: 'invalid' });
