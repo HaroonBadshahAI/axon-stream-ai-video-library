@@ -495,6 +495,384 @@ window.WorldTex = (() => {
     return { tex, update };
   }
 
+  // 2D smooth value noise + fBm helper (periodic for seamless tiling)
+  const tileNoise2D = (x, y, period, seed = 0) => {
+    const px = ((x % period) + period) % period;
+    const py = ((y % period) + period) % period;
+    const x0 = Math.floor(px), y0 = Math.floor(py);
+    const x1 = (x0 + 1) % period, y1 = (y0 + 1) % period;
+    const fx = px - x0, fy = py - y0;
+    const ux = fx * fx * (3 - 2 * fx);
+    const uy = fy * fy * (3 - 2 * fy);
+    const h = (ix, iy) => hash(ix * 37.17 + iy * 91.73 + seed * 13.37);
+    const a = h(x0, y0), b = h(x1, y0), c = h(x0, y1), d = h(x1, y1);
+    return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+  };
+
+  const tileFbm = (u, v, basePeriod, octaves, seed) => {
+    let sum = 0, amp = 0.5, freq = basePeriod, norm = 0;
+    for (let o = 0; o < octaves; o++) {
+      sum += amp * tileNoise2D(u * freq, v * freq, freq, seed + o * 19);
+      norm += amp;
+      amp *= 0.5;
+      freq *= 2;
+    }
+    return sum / norm;
+  };
+
+  /** 02 Procedural terrain micro-detail maps: seamless rock/moss/snow grain (albedo multiplier + bump + roughness) */
+  function createTerrainDetailMaps() {
+    const S = 512;
+    const colC = mkCanvas(S, S), colCtx = colC.getContext('2d');
+    const bmpC = mkCanvas(S, S), bmpCtx = bmpC.getContext('2d');
+    const rghC = mkCanvas(S, S), rghCtx = rghC.getContext('2d');
+    const colImg = colCtx.createImageData(S, S);
+    const bmpImg = bmpCtx.createImageData(S, S);
+    const rghImg = rghCtx.createImageData(S, S);
+
+    for (let y = 0; y < S; y++) {
+      const v = y / S;
+      for (let x = 0; x < S; x++) {
+        const u = x / S;
+        const n1 = tileFbm(u, v, 8, 4, 3);
+        const strata = tileFbm(u * 0.5, v * 2.0 + n1 * 0.14, 8, 3, 29);
+        const micro = tileFbm(u, v, 32, 2, 71);
+        const crack = Math.abs(tileFbm(u, v, 12, 3, 103) - 0.5) * 2.0;
+        const crackDark = crack < 0.14 ? 0.72 + (crack / 0.14) * 0.28 : 1.0;
+
+        // Neutral bright multiplier around ~215..255 so vertex colors carry biome hues cleanly
+        const shade = (0.76 + n1 * 0.22 + strata * 0.14 + (micro - 0.5) * 0.12) * crackDark;
+        const idx = (y * S + x) * 4;
+        const cVal = Math.max(120, Math.min(255, Math.round(shade * 228)));
+        colImg.data[idx] = cVal;
+        colImg.data[idx + 1] = Math.min(255, Math.round(cVal * 0.995));
+        colImg.data[idx + 2] = Math.min(255, Math.round(cVal * 0.97));
+        colImg.data[idx + 3] = 255;
+
+        const bVal = Math.max(0, Math.min(255, Math.round((n1 * 0.45 + strata * 0.35 + micro * 0.2) * crackDark * 255)));
+        bmpImg.data[idx] = bmpImg.data[idx + 1] = bmpImg.data[idx + 2] = bVal;
+        bmpImg.data[idx + 3] = 255;
+
+        const rVal = Math.max(110, Math.min(248, Math.round((0.55 + (1 - strata) * 0.3 + micro * 0.15) * 255)));
+        rghImg.data[idx] = rghImg.data[idx + 1] = rghImg.data[idx + 2] = rVal;
+        rghImg.data[idx + 3] = 255;
+      }
+    }
+    colCtx.putImageData(colImg, 0, 0);
+    bmpCtx.putImageData(bmpImg, 0, 0);
+    rghCtx.putImageData(rghImg, 0, 0);
+
+    const setup = (c, isColor) => {
+      const t = new T3.CanvasTexture(c);
+      t.wrapS = t.wrapT = T3.RepeatWrapping;
+      t.repeat.set(9, 7);
+      t.anisotropy = 4;
+      if (isColor) t.colorSpace = T3.SRGBColorSpace;
+      return t;
+    };
+    return {
+      map: setup(colC, true),
+      bumpMap: setup(bmpC, false),
+      roughnessMap: setup(rghC, false),
+    };
+  }
+
+  /** 03 Alpha-cut pine branch & needle cluster texture */
+  function createPineBranchTexture() {
+    const S = 512;
+    const c = mkCanvas(S, S);
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, S, S);
+
+    // Central woody branch tapering upward
+    g.strokeStyle = '#4e3522';
+    g.lineCap = 'round';
+    g.lineWidth = 14;
+    g.beginPath();
+    g.moveTo(S * 0.5, S * 0.96);
+    g.quadraticCurveTo(S * 0.49, S * 0.5, S * 0.5, S * 0.08);
+    g.stroke();
+
+    // Layered pine boughs radiating outward
+    const boughs = 11;
+    for (let i = 0; i < boughs; i++) {
+      const t = i / (boughs - 1);
+      const y = S * (0.86 - t * 0.74);
+      const span = S * (0.43 * (1 - t * 0.74) + 0.05);
+      for (const dir of [-1, 1]) {
+        const endX = S * 0.5 + dir * span * (0.9 + hash(i * 11 + dir) * 0.16);
+        const endY = y + S * (0.06 - t * 0.09);
+
+        // Sub-twig
+        g.strokeStyle = '#4b3320';
+        g.lineWidth = Math.max(3, 8 * (1 - t * 0.65));
+        g.beginPath();
+        g.moveTo(S * 0.5, y);
+        g.quadraticCurveTo(S * 0.5 + dir * span * 0.5, y - 6, endX, endY);
+        g.stroke();
+
+        // Dense pine needle fans along each bough
+        const steps = 22;
+        for (let s = 0; s <= steps; s++) {
+          const u = s / steps;
+          const bx = S * 0.5 + (endX - S * 0.5) * u;
+          const by = y + (endY - y) * u - Math.sin(u * Math.PI) * 5;
+          const needleCount = 5;
+          for (let n = 0; n < needleCount; n++) {
+            const seed = i * 197 + s * 23 + n * 7 + (dir > 0 ? 500 : 0);
+            const ang = (dir > 0 ? 0 : Math.PI) + (hash(seed) - 0.5) * 1.9 - dir * 0.25;
+            const len = (18 + hash(seed + 3) * 26) * (1 - t * 0.35) * (0.55 + (1 - u) * 0.45);
+            const shade = hash(seed + 5);
+            const r = Math.round(32 + shade * 38 + t * 18);
+            const gr = Math.round(78 + shade * 58 + t * 28);
+            const b = Math.round(42 + shade * 24);
+            g.strokeStyle = `rgb(${r},${gr},${b})`;
+            g.lineWidth = 2.6 + hash(seed + 9) * 1.8;
+            g.beginPath();
+            g.moveTo(bx, by);
+            g.lineTo(bx + Math.cos(ang) * len, by + Math.sin(ang) * len);
+            g.stroke();
+          }
+        }
+      }
+    }
+
+    // Crown apex needles
+    for (let k = 0; k < 28; k++) {
+      const ang = -Math.PI * 0.5 + (hash(k * 17) - 0.5) * 1.5;
+      const len = 18 + hash(k * 23) * 28;
+      g.strokeStyle = k % 2 === 0 ? '#4d8f4a' : '#356b38';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(S * 0.5, S * 0.12);
+      g.lineTo(S * 0.5 + Math.cos(ang) * len, S * 0.12 + Math.sin(ang) * len);
+      g.stroke();
+    }
+
+    const tex = new T3.CanvasTexture(c);
+    tex.colorSpace = T3.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+  }
+
+  /** 03 Alpha-cut broadleaf cluster texture for deciduous alpine trees & potted plants */
+  function createLeafClusterTexture() {
+    const S = 512;
+    const c = mkCanvas(S, S);
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, S, S);
+
+    // Fine branching twigs
+    g.strokeStyle = '#5a3d28';
+    g.lineCap = 'round';
+    g.lineWidth = 8;
+    g.beginPath();
+    g.moveTo(S * 0.5, S * 0.94);
+    g.quadraticCurveTo(S * 0.48, S * 0.55, S * 0.52, S * 0.18);
+    g.stroke();
+
+    const drawLeaf = (cx, cy, ang, len, wid, hueShift) => {
+      g.save();
+      g.translate(cx, cy);
+      g.rotate(ang);
+      const grad = g.createLinearGradient(0, 0, len, 0);
+      grad.addColorStop(0, `rgb(${Math.round(52 + hueShift * 26)},${Math.round(112 + hueShift * 34)},${Math.round(48 + hueShift * 14)})`);
+      grad.addColorStop(1, `rgb(${Math.round(92 + hueShift * 44)},${Math.round(158 + hueShift * 38)},${Math.round(64 + hueShift * 20)})`);
+      g.fillStyle = grad;
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.bezierCurveTo(len * 0.3, -wid, len * 0.78, -wid * 0.75, len, 0);
+      g.bezierCurveTo(len * 0.78, wid * 0.75, len * 0.3, wid, 0, 0);
+      g.fill();
+      g.strokeStyle = 'rgba(210,240,160,0.38)';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.moveTo(3, 0);
+      g.lineTo(len * 0.88, 0);
+      g.stroke();
+      g.restore();
+    };
+
+    for (let i = 0; i < 64; i++) {
+      const a = hash(i * 19 + 3) * Math.PI * 2;
+      const rad = Math.sqrt(hash(i * 31 + 7)) * S * 0.34;
+      const cx = S * 0.5 + Math.cos(a) * rad;
+      const cy = S * 0.46 + Math.sin(a) * rad * 0.95;
+      const len = 38 + hash(i * 13) * 44;
+      const wid = len * (0.36 + hash(i * 29) * 0.14);
+      const ang = Math.atan2(cy - S * 0.55, cx - S * 0.5) + (hash(i * 41) - 0.5) * 0.9;
+      drawLeaf(cx, cy, ang, len, wid, hash(i * 53));
+    }
+
+    const tex = new T3.CanvasTexture(c);
+    tex.colorSpace = T3.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+  }
+
+  /** 03/04 Alpha-cut grass tuft clump texture */
+  function createGrassBladeTexture() {
+    const S = 256;
+    const c = mkCanvas(S, S);
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, S, S);
+
+    const blades = 17;
+    for (let i = 0; i < blades; i++) {
+      const t = i / (blades - 1);
+      const bx = S * (0.14 + t * 0.72) + (hash(i * 11) - 0.5) * 14;
+      const h = S * (0.48 + hash(i * 17) * 0.46);
+      const lean = (t - 0.5) * 72 + (hash(i * 23) - 0.5) * 34;
+      const w = 7 + hash(i * 31) * 7;
+
+      const grad = g.createLinearGradient(bx, S, bx + lean, S - h);
+      grad.addColorStop(0, '#2a5628');
+      grad.addColorStop(0.55, '#4c8e3c');
+      grad.addColorStop(1, '#98c958');
+      g.fillStyle = grad;
+
+      g.beginPath();
+      g.moveTo(bx - w * 0.5, S);
+      g.quadraticCurveTo(bx + lean * 0.35 - w * 0.3, S - h * 0.55, bx + lean, S - h);
+      g.quadraticCurveTo(bx + lean * 0.35 + w * 0.3, S - h * 0.55, bx + w * 0.5, S);
+      g.closePath();
+      g.fill();
+    }
+
+    const tex = new T3.CanvasTexture(c);
+    tex.colorSpace = T3.SRGBColorSpace;
+    return tex;
+  }
+
+  /** 03/04/06 Alpha-cut wildflower sprite (bright petals tinted per instance via InstancedMesh color) */
+  function createFlowerTexture() {
+    const S = 256;
+    const c = mkCanvas(S, S);
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, S, S);
+
+    // Stem + basal leaves
+    g.strokeStyle = '#477f38';
+    g.lineWidth = 8;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(S * 0.5, S * 0.98);
+    g.quadraticCurveTo(S * 0.45, S * 0.68, S * 0.5, S * 0.42);
+    g.stroke();
+
+    // Small stem leaves
+    g.fillStyle = '#5da045';
+    for (const dir of [-1, 1]) {
+      g.beginPath();
+      g.ellipse(S * 0.5 + dir * 24, S * 0.74, 24, 9, dir * 0.45, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    // Bright flower petals (tinted by instanceColor)
+    const drawBloom = (cx, cy, r, petals) => {
+      for (let p = 0; p < petals; p++) {
+        const a = (p / petals) * Math.PI * 2;
+        g.save();
+        g.translate(cx, cy);
+        g.rotate(a);
+        const grad = g.createLinearGradient(0, 0, r * 1.45, 0);
+        grad.addColorStop(0, '#fff7e8');
+        grad.addColorStop(0.55, '#ffffff');
+        grad.addColorStop(1, '#f0f0f0');
+        g.fillStyle = grad;
+        g.beginPath();
+        g.ellipse(r * 0.72, 0, r * 0.72, r * 0.42, 0, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      }
+      g.fillStyle = '#ffd24c';
+      g.beginPath();
+      g.arc(cx, cy, r * 0.36, 0, Math.PI * 2);
+      g.fill();
+    };
+
+    drawBloom(S * 0.5, S * 0.36, 36, 6);
+    drawBloom(S * 0.28, S * 0.52, 22, 5);
+    drawBloom(S * 0.72, S * 0.5, 22, 5);
+
+    const tex = new T3.CanvasTexture(c);
+    tex.colorSpace = T3.SRGBColorSpace;
+    return tex;
+  }
+
+  /** 08 Seamless tileable tangent-space water ripple normal map */
+  function createWaterNormalMap() {
+    const S = 512;
+    const c = mkCanvas(S, S);
+    const g = c.getContext('2d');
+    const img = g.createImageData(S, S);
+    const PI2 = Math.PI * 2;
+
+    // Periodic analytic wave set (integer frequencies => 100% seamless tiling)
+    const waves = [
+      { fx: 2, fy: 3, amp: 0.32, ph: 0.4 },
+      { fx: -4, fy: 2, amp: 0.26, ph: 1.9 },
+      { fx: 5, fy: -5, amp: 0.20, ph: 3.1 },
+      { fx: -7, fy: -3, amp: 0.15, ph: 0.8 },
+      { fx: 9, fy: 6, amp: 0.11, ph: 4.2 },
+      { fx: -11, fy: 8, amp: 0.08, ph: 2.3 },
+      { fx: 14, fy: -10, amp: 0.06, ph: 5.1 },
+      { fx: -6, fy: 15, amp: 0.05, ph: 1.2 },
+    ];
+
+    const strength = 0.22;
+    for (let y = 0; y < S; y++) {
+      const v = y / S;
+      for (let x = 0; x < S; x++) {
+        const u = x / S;
+        let dhdu = 0, dhdv = 0;
+        for (let i = 0; i < waves.length; i++) {
+          const w = waves[i];
+          const arg = PI2 * (w.fx * u + w.fy * v) + w.ph;
+          const dc = Math.cos(arg) * w.amp;
+          dhdu += dc * w.fx;
+          dhdv += dc * w.fy;
+        }
+        let nx = -dhdu * strength;
+        let ny = -dhdv * strength;
+        let nz = 1.0;
+        const inv = 1 / Math.hypot(nx, ny, nz);
+        nx *= inv;
+        ny *= inv;
+        nz *= inv;
+
+        const idx = (y * S + x) * 4;
+        img.data[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+        img.data[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+        img.data[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+        img.data[idx + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+
+    const tex = new T3.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = T3.RepeatWrapping;
+    tex.anisotropy = 4;
+    return tex;
+  }
+
+  /** 10 Soft radial optical glow texture for emissive lamps, lanterns & windows */
+  function createGlowSpriteTexture() {
+    const S = 128;
+    const c = mkCanvas(S, S);
+    const g = c.getContext('2d');
+    const grad = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+    grad.addColorStop(0, 'rgba(255,250,235,1)');
+    grad.addColorStop(0.25, 'rgba(255,210,130,0.68)');
+    grad.addColorStop(0.6, 'rgba(255,155,70,0.18)');
+    grad.addColorStop(1, 'rgba(255,120,40,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, S, S);
+    const tex = new T3.CanvasTexture(c);
+    tex.colorSpace = T3.SRGBColorSpace;
+    return tex;
+  }
+
   return {
     createWoodFloorMaps,
     createRugTexture,
@@ -502,5 +880,12 @@ window.WorldTex = (() => {
     createZoneSignTexture,
     createVideoCardTexture,
     createLiveScreen,
+    createTerrainDetailMaps,
+    createPineBranchTexture,
+    createLeafClusterTexture,
+    createGrassBladeTexture,
+    createFlowerTexture,
+    createWaterNormalMap,
+    createGlowSpriteTexture,
   };
 })();

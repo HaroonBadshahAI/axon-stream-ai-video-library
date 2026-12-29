@@ -38,7 +38,30 @@ button.hud-pill:hover{background:rgba(42,32,26,.88);border-color:var(--st)}
 .controls-hint{position:absolute;right:max(3vw,16px);bottom:20px;z-index:2;display:flex;align-items:center;gap:8px}
 .controls-hint span{background:rgba(24,18,14,.68);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#e6d5c5;border:1px solid rgba(255,244,230,.16);border-radius:10px;padding:6px 11px;font-size:12.5px;font-weight:600}
 #flat{position:absolute;right:12%;bottom:18%;width:220px}
-@media(max-width:760px){#stage{height:580px}.say{width:calc(100% - 32px);top:64px}.say h1{font-size:22px}.say p{font-size:13.5px}.controls-hint span{display:none}.turn{left:12px;bottom:14px}.hud-top-right{top:12px;right:12px;left:12px;justify-content:space-between}#interactPrompt{bottom:68px;font-size:14px}}
+#fxBtn b{display:inline-block;padding:1px 6px;border-radius:7px;background:var(--st);color:#17110d;font-size:11.5px;font-weight:850}
+#fxPanel{display:none;inset:auto;position:fixed;top:68px;right:max(2.5vw,14px);margin:0;width:min(388px,calc(100vw - 24px));max-height:min(76dvh,640px);padding:0;border:1.5px solid rgba(255,244,230,.24);border-radius:20px;background:rgba(22,16,13,.90);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:#fff7ee;box-shadow:0 18px 48px rgba(0,0,0,.55);overflow:hidden;z-index:40}
+#fxPanel:popover-open{display:flex;flex-direction:column}
+#fxPanel.fx-open{display:flex;flex-direction:column}
+.fx-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 15px 10px;border-bottom:1px solid rgba(255,244,230,.14)}
+.fx-head h2{font-size:16px;letter-spacing:-.02em;color:#fff8f0}
+.fx-sub{font-size:12px;color:#d6c3b2;font-weight:600;margin-top:2px}
+.fx-bar{display:flex;flex-wrap:wrap;gap:6px;padding:9px 15px;border-bottom:1px solid rgba(255,244,230,.12);background:rgba(255,244,230,.03)}
+.fx-mini{min-height:34px;padding:0 11px;border-radius:9px;border:1.5px solid rgba(255,244,230,.24);background:rgba(255,244,230,.07);color:#fff7ee;font-weight:750;font-size:12.5px}
+.fx-mini:hover{border-color:var(--st);background:rgba(255,154,74,.18)}
+.fx-mini[aria-pressed=true]{background:var(--st);color:#17110d;border-color:var(--st)}
+.fx-list{overflow-y:auto;padding:8px 10px 12px;display:grid;gap:4px;overscroll-behavior:contain}
+.fx-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;min-height:48px;padding:7px 10px;border-radius:12px;cursor:pointer;transition:background .12s}
+.fx-row:hover{background:rgba(255,244,230,.08)}
+.fx-meta{display:grid;gap:2px}
+.fx-meta b{font-size:13.5px;font-weight:800;color:#fff8f0;display:flex;align-items:center;gap:7px}
+.fx-meta em{font-style:normal;font-size:11px;font-weight:850;padding:1px 6px;border-radius:6px;background:rgba(255,138,31,.22);color:#ffbe78;font-variant-numeric:tabular-nums}
+.fx-meta small{font-size:11.8px;color:#cbb8a6;line-height:1.28}
+.fx-row input[type=checkbox]{appearance:none;-webkit-appearance:none;width:44px;height:26px;border-radius:999px;background:rgba(255,244,230,.2);border:1.5px solid rgba(255,244,230,.28);position:relative;cursor:pointer;flex-shrink:0;accent-color:var(--st);transition:background .16s,border-color .16s}
+.fx-row input[type=checkbox]::before{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff8f0;box-shadow:0 2px 5px rgba(0,0,0,.35);transition:transform .16s}
+.fx-row input[type=checkbox]:checked{background:var(--st);border-color:var(--st)}
+.fx-row input[type=checkbox]:checked::before{transform:translateX(18px);background:#17110d}
+.fx-row input[type=checkbox]:focus-visible{outline:3px solid #fff8f0;outline-offset:2px}
+@media(max-width:760px){#stage{height:580px}.say{width:calc(100% - 32px);top:64px}.say h1{font-size:22px}.say p{font-size:13.5px}.controls-hint span{display:none}.turn{left:12px;bottom:14px}.hud-top-right{top:12px;right:12px;left:12px;justify-content:space-between}#interactPrompt{bottom:68px;font-size:14px}#fxPanel{top:58px;right:12px;left:12px;width:auto;max-height:70dvh}}
 
 .wrap{max-width:1240px;margin:auto;padding:0 max(16px,2vw)}
 .tools{display:grid;gap:14px;padding-block:22px 8px}
@@ -93,14 +116,30 @@ dialog::backdrop{background:#17110dbf}
 <body>
 
 <header id="stage">
-  <canvas id="cv" aria-label="Interactive 2.5D and 3D miniature studio library. Click the floor or use WASD to walk around, explore category stations, and click floating video posters."></canvas>
+  <canvas id="cv" aria-label="Interactive 2.5D and 3D miniature studio library surrounded by an alpine mountain valley and reflective lake. Click the floor or use WASD to walk around, explore category stations, and toggle 10 live rendering techniques in FX Lab."></canvas>
   <img id="flat" src="logo.png" alt="Axon Stream AI logo" hidden>
   <div class="say"><h1>Axon Stream AI video library</h1><p id="sum">Opening your library</p></div>
   <div class="hud-top-right">
     <span class="hud-pill" id="exploreBadge" aria-live="polite">Explored 1/7</span>
+    <button class="hud-pill" id="fxBtn" type="button" commandfor="fxPanel" command="toggle-popover" aria-controls="fxPanel" aria-expanded="false">FX Lab <b id="fxCount">10/10</b></button>
     <button class="hud-pill" id="expandBtn" type="button" aria-pressed="false">Expand Studio</button>
     <button class="hud-pill" id="themeBtn" type="button" aria-label="Toggle color theme">Theme</button>
   </div>
+  <section id="fxPanel" popover="auto" aria-label="3D Render Techniques Lab">
+    <div class="fx-head">
+      <div>
+        <h2>3D Render FX Lab</h2>
+        <div class="fx-sub" id="fxStats" aria-live="polite">10/10 active · 3,408 GPU instances</div>
+      </div>
+      <button class="fx-mini" id="fxClose" type="button" commandfor="fxPanel" command="hide-popover" aria-label="Close FX Lab">Close</button>
+    </div>
+    <div class="fx-bar">
+      <button class="fx-mini" id="fxAllOn" type="button">All On</button>
+      <button class="fx-mini" id="fxAllOff" type="button">All Off</button>
+      <button class="fx-mini" id="fxScenic" type="button" aria-pressed="false">Scenic Vista</button>
+    </div>
+    <div class="fx-list" id="fxList"></div>
+  </section>
   <div class="turn">
     <button class="btn" id="prev" type="button" aria-label="Previous studio zone">&larr;</button>
     <b id="now" aria-live="polite">All videos</b>
@@ -173,6 +212,57 @@ const openAddForCat=c=>{open=null;form({title:'',label:'',format:'Shorts',catego
 window.LIB={CATS,setCat,openVideo:openVideoById,openAddForCat,getVideos:()=>V};
 id('expandBtn').onclick=()=>{const on=id('stage').classList.toggle('expanded');id('expandBtn').setAttribute('aria-pressed',on);id('expandBtn').textContent=on?'Compact View':'Expand Studio';window.WORLD?.setExpanded(on)};
 id('jumpBtn').onclick=()=>window.WORLD?.jump();
+
+// 10-Technique Render FX Lab Popover & Accessible Switches (feature-detected popover + commandfor)
+{
+  const panel=id('fxPanel'),btn=id('fxBtn'),closeBtn=id('fxClose'),listEl=id('fxList'),cntEl=id('fxCount'),statsEl=id('fxStats'),scenicBtn=id('fxScenic');
+  const hasPopover='popover' in HTMLElement.prototype;
+  const hasCommands='commandForElement' in HTMLButtonElement.prototype;
+  if(!hasCommands){
+    const togglePanel=()=>{
+      if(hasPopover){panel.togglePopover?.()}
+      else{const open=panel.classList.toggle('fx-open');btn.setAttribute('aria-expanded',String(open))}
+    };
+    btn.addEventListener('click',togglePanel);
+    closeBtn.addEventListener('click',()=>{
+      if(hasPopover){panel.hidePopover?.()}
+      else{panel.classList.remove('fx-open');btn.setAttribute('aria-expanded','false')}
+    });
+  }
+  if(hasPopover){
+    panel.addEventListener('toggle',e=>{btn.setAttribute('aria-expanded',String(e.newState==='open'))});
+  }
+  const renderFxUI=()=>{
+    const fx=window.WORLD?.fx;
+    if(!fx)return;
+    if(!listEl.childElementCount){
+      listEl.innerHTML=fx.list.map(f=>`<label class="fx-row"><span class="fx-meta"><b><em>${esc(f.num)}</em>${esc(f.name)}</b><small>${esc(f.desc)}</small></span><input type="checkbox" switch role="switch" data-fx="${esc(f.id)}" ${fx.state[f.id]?'checked':''}></label>`).join('');
+    }else{
+      listEl.querySelectorAll('input[data-fx]').forEach(inp=>{inp.checked=Boolean(fx.state[inp.dataset.fx])});
+    }
+    const st=fx.stats();
+    cntEl.textContent=`${st.activeCount}/${st.totalCount}`;
+    statsEl.textContent=`${st.activeCount}/${st.totalCount} active · ${st.instances.toLocaleString()} GPU instances`;
+  };
+  listEl.addEventListener('change',e=>{
+    const inp=e.target.closest('input[data-fx]');
+    if(inp&&window.WORLD?.fx)window.WORLD.fx.set(inp.dataset.fx,inp.checked);
+  });
+  id('fxAllOn').onclick=()=>window.WORLD?.fx?.setAll(true);
+  id('fxAllOff').onclick=()=>window.WORLD?.fx?.setAll(false);
+  scenicBtn.onclick=()=>{
+    const next=scenicBtn.getAttribute('aria-pressed')!=='true';
+    scenicBtn.setAttribute('aria-pressed',String(next));
+    scenicBtn.textContent=next?'Studio Focus':'Scenic Vista';
+    window.WORLD?.setScenic(next);
+  };
+  const hookFx=()=>{
+    renderFxUI();
+    window.WORLD?.fx?.onChange(renderFxUI);
+  };
+  if(window.WORLD?.fx)hookFx();
+  else addEventListener('world-fx-ready',hookFx,{once:true});
+}
 const block=(k,n,v,cls='')=>{const s=String(v[k]||'').trim();return`<section class="blk"><header><h3>${n}</h3>${s?`<button type="button" class="copy" data-copy="${k}">Copy</button>`:''}</header>${s?`<p class="${cls}">${esc(s)}</p>`:`<p class="gap">Missing</p>`}</section>`};
 const view=v=>{open=v.id;edit=null;const d=id('dlg');d.style.setProperty('--c',mainCol(v));
  d.innerHTML=`<div class="top"><span>${esc(v.label||'Video')}, ${esc(v.format||'Shorts')}</span><button type="button" class="btn" data-x>Close</button></div><div class="two"><div>${done(v)?`<video controls playsinline preload="metadata" ${v.poster?`poster="${esc(blob(v.poster))}"`:''} src="${esc(blob(v.video))}"></video>${v.thumb?`<div style="margin-top:22px">${pic(v,1)}</div>`:'<p class="gap" style="margin:14px 0 0">Thumbnail missing</p>'}`:pic(v,1)}
