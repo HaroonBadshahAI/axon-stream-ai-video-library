@@ -26,7 +26,7 @@ const run = () => {
     { id: 'displacement', num: '01', name: 'Displacement', desc: 'Smooth hills become realistic jagged mountains & rugged terrain.' },
     { id: 'proceduralTextures', num: '02', name: 'Procedural textures', desc: 'Generates detailed rock, moss, snow & oak materials algorithmically.' },
     { id: 'alphaCutFoliage', num: '03', name: 'Alpha-cut foliage', desc: 'Detailed pine needles, branches, grass & petals via transparency masks.' },
-    { id: 'instancing', num: '04', name: 'Instancing', desc: 'Renders 3,400+ trees, grass blades & wildflowers efficiently on GPU.' },
+    { id: 'instancing', num: '04', name: 'Instancing', desc: 'Renders 1,600+ trees, grass blades & wildflowers efficiently on GPU.' },
     { id: 'softShadows', num: '05', name: 'Soft shadows', desc: 'Natural PCF soft shadows from mountains, cliffs, trees & studio.' },
     { id: 'subsurfaceScattering', num: '06', name: 'Subsurface scattering', desc: 'Golden sunlight transmitting through leaves, needles & petals.' },
     { id: 'planarReflection', num: '07', name: 'Planar reflection', desc: 'Live mirrored camera reflection across the alpine lake surface.' },
@@ -56,8 +56,15 @@ const run = () => {
 
   // ==================== RENDERER & CINEMATIC GOLDEN-HOUR LIGHTING ====================
   const r = new T3.WebGLRenderer({ canvas: cv, alpha: false, antialias: true, powerPreference: 'high-performance' });
+  const glCtx = r.getContext();
+  const dbgExt = glCtx ? glCtx.getExtension('WEBGL_debug_renderer_info') : null;
+  const gpuRenderer = dbgExt ? String(glCtx.getParameter(dbgExt.UNMASKED_RENDERER_WEBGL) || '') : '';
+  const isSoftwareGPU = /swiftshader|llvmpipe|software|mesa|basic render/i.test(gpuRenderer);
+
   r.shadowMap.enabled = true;
   r.shadowMap.type = T3.PCFSoftShadowMap;
+  r.shadowMap.autoUpdate = false;
+  r.shadowMap.needsUpdate = true;
   r.toneMapping = T3.ACESFilmicToneMapping;
   r.toneMappingExposure = 1.06;
   r.outputColorSpace = T3.SRGBColorSpace;
@@ -79,8 +86,9 @@ const run = () => {
   const sun = new T3.DirectionalLight('#ffdca8', 2.65);
   sun.position.set(17, 15.5, 11);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.radius = 3.2;
+  const shadowRes = isSoftwareGPU ? 1024 : 1536;
+  sun.shadow.mapSize.set(shadowRes, shadowRes);
+  sun.shadow.radius = 3.0;
   Object.assign(sun.shadow.camera, { left: -27, right: 27, top: 24, bottom: -22, near: 2, far: 74 });
   sun.shadow.bias = -0.00045;
   sun.shadow.normalBias = 0.045;
@@ -586,7 +594,7 @@ varying vec3 vSssWorldNorm;`)
   };
 
   const TERRAIN_W = 84, TERRAIN_D = 64, TERRAIN_CX = 0, TERRAIN_CZ = -6;
-  const terrainGeo = new T3.PlaneGeometry(TERRAIN_W, TERRAIN_D, 128, 96);
+  const terrainGeo = new T3.PlaneGeometry(TERRAIN_W, TERRAIN_D, 84, 64);
   terrainGeo.rotateX(-Math.PI / 2);
   terrainGeo.translate(TERRAIN_CX, 0, TERRAIN_CZ);
 
@@ -769,14 +777,14 @@ varying vec3 vSssWorldNorm;`)
     { x: -7.6, z: -13.2, rotY: 0.5, scale: 1.48, tint: 0.55 },
     { x: 7.4, z: -13.0, rotY: 2.4, scale: 1.45, tint: 0.5 },
   ];
-  const pineSpots = heroPines.concat(pickLandSpots(230, 101, WATER_Y + 0.35, 4.4, 11.4, 34, 0.72, 1.55));
+  const pineSpots = heroPines.concat(pickLandSpots(150, 101, WATER_Y + 0.35, 4.4, 11.4, 34, 0.72, 1.55));
   const leafSpots = [
     { x: -13.2, z: 5.4, rotY: 0.6, scale: 1.12, tint: 0.7 },
     { x: 13.4, z: 4.9, rotY: 1.8, scale: 1.08, tint: 0.8 },
     { x: -17.0, z: 2.4, rotY: 2.5, scale: 1.22, tint: 0.5 },
-  ].concat(pickLandSpots(45, 709, WATER_Y + 0.35, 2.8, 11.6, 28, 0.75, 1.3));
-  const grassSpots = pickLandSpots(2200, 1801, WATER_Y + 0.2, 3.1, 11.1, 29, 0.65, 1.38);
-  const flowerSpots = pickLandSpots(920, 4201, WATER_Y + 0.25, 2.55, 11.1, 25, 0.72, 1.35);
+  ].concat(pickLandSpots(29, 709, WATER_Y + 0.35, 2.8, 11.6, 28, 0.75, 1.3));
+  const grassSpots = pickLandSpots(1000, 1801, WATER_Y + 0.2, 3.1, 11.1, 29, 0.68, 1.42);
+  const flowerSpots = pickLandSpots(420, 4201, WATER_Y + 0.25, 2.55, 11.1, 25, 0.76, 1.38);
 
   const PINE_FULL = pineSpots.length, PINE_LOW = 10;
   const LEAF_FULL = leafSpots.length, LEAF_LOW = 3;
@@ -934,10 +942,13 @@ varying vec3 vSssWorldNorm;`)
   updateNatureHeights(fxState.displacement);
 
   // ---------- 07 PLANAR REFLECTION + 08 ANIMATED NORMALS (ALPINE LAKE) ----------
-  const reflectRT = new T3.WebGLRenderTarget(512, 512, {
+  const reflRes = isSoftwareGPU ? 256 : 384;
+  const reflectRT = new T3.WebGLRenderTarget(reflRes, reflRes, {
     minFilter: T3.LinearFilter,
     magFilter: T3.LinearFilter,
   });
+  let reflectDirty = true;
+  let frameCounter = 0;
   const reflectCam = new T3.PerspectiveCamera(30, 1, 0.5, 160);
   const waterClipPlane = new T3.Plane(new T3.Vector3(0, 1, 0), -WATER_Y + 0.03);
   const biasMatrix = new T3.Matrix4().set(
@@ -989,7 +1000,6 @@ varying vec3 vSssWorldNorm;`)
       varying vec2 vUv;
 
       void main() {
-        // 08 Animated normals: dual scrolling tileable wave normal maps
         vec2 uv1 = vWorldPos.xz * 0.115 + vec2(uTime * 0.038, uTime * 0.024);
         vec2 uv2 = vWorldPos.xz * 0.195 + vec2(-uTime * 0.031, uTime * 0.043);
         vec3 n1 = texture2D(uNormalMap, uv1).xyz * 2.0 - 1.0;
@@ -1001,37 +1011,31 @@ varying vec3 vSssWorldNorm;`)
         float NoV = max(dot(N, V), 0.0);
         float fresnel = 0.16 + 0.84 * pow(1.0 - NoV, 3.2);
 
-        // Deep alpine teal-indigo water body + subtle shallow turquoise near deck edge
         float deckDist = length(vWorldPos.xz);
         float shallow = 1.0 - smoothstep(10.0, 14.5, deckDist);
         vec3 deepCol = vec3(0.055, 0.145, 0.21);
         vec3 shallowCol = vec3(0.12, 0.30, 0.34);
         vec3 baseWater = mix(deepCol, shallowCol, shallow * 0.72);
 
-        // 07 Planar reflection lookup perturbed by animated water normals
         vec2 projUv = vReflectUv.xy / max(vReflectUv.w, 0.0001);
         projUv += ripple * 0.032;
         projUv = clamp(projUv, vec2(0.002), vec2(0.998));
         vec3 reflCol = texture2D(uReflectTex, projUv).rgb;
 
-        // Subtle sky fallback sheen when planar reflection is disabled
         vec3 skyFallback = mix(vec3(0.18, 0.27, 0.36), vec3(0.42, 0.35, 0.30), uFogStrength);
         vec3 envRefl = mix(skyFallback, reflCol, uReflectStrength);
 
         vec3 col = mix(baseWater, envRefl, fresnel * (0.28 + 0.72 * uReflectStrength));
 
-        // Sun specular shimmer on ripples
         vec3 L = normalize(uSunDir);
         vec3 H = normalize(L + V);
         float spec = pow(max(dot(N, H), 0.0), mix(180.0, 68.0, uRippleStrength));
         col += vec3(1.55, 1.15, 0.72) * spec * (0.35 + 0.85 * uRippleStrength);
 
-        // Gentle white foam ring right where water meets the studio stone pier
         float foamWave = sin(uTime * 2.2 + vWorldPos.x * 1.4 + vWorldPos.z * 1.4) * 0.08 * uRippleStrength;
         float foam = (1.0 - smoothstep(10.25, 11.15 + foamWave, deckDist)) * 0.22;
         col = mix(col, vec3(0.76, 0.84, 0.88), foam);
 
-        // Distance atmospheric fog blend
         if (uFogStrength > 0.001) {
           float dist = length(cameraPosition - vWorldPos);
           float fogF = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
@@ -1051,9 +1055,11 @@ varying vec3 vSssWorldNorm;`)
   natureGroup.add(waterMesh);
 
   // ---------- 09 VOLUMETRIC FOG & GOLDEN-HOUR MIST LAYERS + SUN SHAFTS ----------
+  const mistTex = Tex.createMistNoiseTexture();
   const mistUniforms = {
     uTime: { value: 0 },
-    uOpacity: { value: 0.34 },
+    uOpacity: { value: 0.36 },
+    uNoiseTex: { value: mistTex },
   };
   const mistMat = new T3.ShaderMaterial({
     transparent: true,
@@ -1071,39 +1077,20 @@ varying vec3 vSssWorldNorm;`)
       }
     `,
     fragmentShader: `
+      uniform sampler2D uNoiseTex;
       uniform float uTime;
       uniform float uOpacity;
       varying vec2 vUv;
       varying vec3 vWp;
-      float hash2(vec2 p) {
-        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-      }
-      float vnoise(vec2 p) {
-        vec2 i = floor(p), f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        return mix(
-          mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x),
-          mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x),
-          f.y
-        );
-      }
-      float fbm(vec2 p) {
-        float s = 0.0, a = 0.5;
-        for (int i = 0; i < 4; i++) {
-          s += a * vnoise(p);
-          p *= 2.05;
-          a *= 0.5;
-        }
-        return s;
-      }
       void main() {
-        vec2 drift = vec2(uTime * 0.045, -uTime * 0.022);
-        float n = fbm(vWp.xz * 0.095 + drift) * 0.72 + fbm(vWp.xz * 0.2 - drift * 1.4) * 0.28;
-        // Keep central studio deck crystal clear while draping golden mist across lake & mountain saddles
+        vec2 drift = vec2(uTime * 0.012, -uTime * 0.006);
+        float n1 = texture2D(uNoiseTex, vWp.xz * 0.025 + drift).r;
+        float n2 = texture2D(uNoiseTex, vWp.xz * 0.052 - drift * 1.4).r;
+        float n = n1 * 0.68 + n2 * 0.32;
         float rDeck = length(vWp.xz);
         float clearStudio = smoothstep(9.2, 14.2, rDeck);
         float edgeFade = 1.0 - smoothstep(0.32, 0.5, length(vUv - 0.5));
-        float alpha = smoothstep(0.34, 0.78, n) * clearStudio * edgeFade * uOpacity;
+        float alpha = smoothstep(0.32, 0.76, n) * clearStudio * edgeFade * uOpacity;
         vec3 mistCol = mix(vec3(0.95, 0.68, 0.42), vec3(1.15, 0.85, 0.55), smoothstep(-8.0, 18.0, vWp.x));
         gl_FragColor = vec4(mistCol, alpha);
         #include <tonemapping_fragment>
@@ -1111,10 +1098,10 @@ varying vec3 vSssWorldNorm;`)
       }
     `,
   });
-  [0.25, 1.6, 3.25].forEach((my, idx) => {
-    const plane = new T3.Mesh(new T3.PlaneGeometry(76, 56), mistMat);
+  [0.35, 2.05].forEach((my, idx) => {
+    const plane = new T3.Mesh(new T3.PlaneGeometry(74, 54), mistMat);
     plane.rotation.x = -Math.PI / 2;
-    plane.position.set(0, my, -8 - idx * 2.5);
+    plane.position.set(0, my, -8 - idx * 3.0);
     plane.renderOrder = 2;
     natureGroup.add(plane);
     volumetricMeshes.push(plane);
@@ -1204,13 +1191,11 @@ varying vec3 vSssWorldNorm;`)
         return c * soft;
       }
       void main() {
-        vec3 sum = bright(texture2D(tScene, vUv).rgb) * 0.227027;
-        float w[4]; w[0]=0.1945946; w[1]=0.1216216; w[2]=0.054054; w[3]=0.016216;
-        for (int i = 1; i <= 4; i++) {
-          vec2 off = vec2(uTexel.x * float(i) * 1.85, 0.0);
-          sum += bright(texture2D(tScene, vUv + off).rgb) * w[i - 1];
-          sum += bright(texture2D(tScene, vUv - off).rgb) * w[i - 1];
-        }
+        vec2 o1 = vec2(uTexel.x * 1.45, 0.0);
+        vec2 o2 = vec2(uTexel.x * 3.35, 0.0);
+        vec3 sum = bright(texture2D(tScene, vUv).rgb) * 0.294;
+        sum += (bright(texture2D(tScene, vUv + o1).rgb) + bright(texture2D(tScene, vUv - o1).rgb)) * 0.265;
+        sum += (bright(texture2D(tScene, vUv + o2).rgb) + bright(texture2D(tScene, vUv - o2).rgb)) * 0.088;
         gl_FragColor = vec4(sum, 1.0);
       }
     `,
@@ -1229,13 +1214,11 @@ varying vec3 vSssWorldNorm;`)
       uniform vec2 uTexel;
       varying vec2 vUv;
       void main() {
-        vec3 sum = texture2D(tBloom, vUv).rgb * 0.227027;
-        float w[4]; w[0]=0.1945946; w[1]=0.1216216; w[2]=0.054054; w[3]=0.016216;
-        for (int i = 1; i <= 4; i++) {
-          vec2 off = vec2(0.0, uTexel.y * float(i) * 1.85);
-          sum += texture2D(tBloom, vUv + off).rgb * w[i - 1];
-          sum += texture2D(tBloom, vUv - off).rgb * w[i - 1];
-        }
+        vec2 o1 = vec2(0.0, uTexel.y * 1.45);
+        vec2 o2 = vec2(0.0, uTexel.y * 3.35);
+        vec3 sum = texture2D(tBloom, vUv).rgb * 0.294;
+        sum += (texture2D(tBloom, vUv + o1).rgb + texture2D(tBloom, vUv - o1).rgb) * 0.265;
+        sum += (texture2D(tBloom, vUv + o2).rgb + texture2D(tBloom, vUv - o2).rgb) * 0.088;
         gl_FragColor = vec4(sum, 1.0);
       }
     `,
@@ -1280,6 +1263,7 @@ varying vec3 vSssWorldNorm;`)
   // ---------- APPLY / TOGGLE ALL 10 TECHNIQUES ----------
   const applyFX = (key) => {
     const on = Boolean(fxState[key]);
+    reflectDirty = true;
     if (key === 'displacement') {
       terrainGeo.attributes.position.array.set(on ? dispPositions : flatPositions);
       terrainGeo.attributes.position.needsUpdate = true;
@@ -1287,6 +1271,7 @@ varying vec3 vSssWorldNorm;`)
       terrainColorAttr.array.set(on ? dispColors : flatColors);
       terrainColorAttr.needsUpdate = true;
       updateNatureHeights(on);
+      r.shadowMap.needsUpdate = true;
     } else if (key === 'proceduralTextures') {
       terrainMat.vertexColors = on;
       terrainMat.color.set(on ? '#ffffff' : '#96918b');
@@ -1317,15 +1302,17 @@ varying vec3 vSssWorldNorm;`)
       flowerMat.map = on ? flowerTex : null;
       flowerMat.alphaTest = on ? 0.38 : 0.0;
       flowerMat.needsUpdate = true;
+      r.shadowMap.needsUpdate = true;
     } else if (key === 'instancing') {
       pineTrunksInst.count = pineAlphaInst.count = pineSolidInst.count = on ? PINE_FULL : PINE_LOW;
       leafTrunksInst.count = leafAlphaInst.count = leafSolidInst.count = on ? LEAF_FULL : LEAF_LOW;
       grassInst.count = on ? GRASS_FULL : GRASS_LOW;
       flowerInst.count = on ? FLOWER_FULL : FLOWER_LOW;
+      r.shadowMap.needsUpdate = true;
     } else if (key === 'softShadows') {
       r.shadowMap.enabled = on;
       sun.castShadow = on;
-      r.shadowMap.autoUpdate = on;
+      r.shadowMap.autoUpdate = false;
       r.shadowMap.needsUpdate = true;
       scene.traverse((obj) => {
         if (obj.material) {
@@ -2270,15 +2257,15 @@ varying vec3 vSssWorldNorm;`)
   const size = () => {
     const w = cv.clientWidth, h = cv.clientHeight;
     if (!w || !h) return;
-    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const dpr = Math.min(devicePixelRatio || 1, isSoftwareGPU ? 1 : 1.5);
     r.setPixelRatio(dpr);
     r.setSize(w, h, false);
 
     const pw = Math.max(1, Math.floor(w * dpr));
     const ph = Math.max(1, Math.floor(h * dpr));
     sceneRT.setSize(pw, ph);
-    const bw = Math.max(64, Math.floor(pw / 4));
-    const bh = Math.max(64, Math.floor(ph / 4));
+    const bw = Math.min(256, Math.max(64, Math.floor(pw / 4)));
+    const bh = Math.min(256, Math.max(64, Math.floor(ph / 4)));
     bloomRT_A.setSize(bw, bh);
     bloomRT_B.setSize(bw, bh);
     brightBlurHMat.uniforms.uTexel.value.set(1 / bw, 1 / bh);
@@ -2290,6 +2277,7 @@ varying vec3 vSssWorldNorm;`)
     if (wide && !expandedMode && !scenicMode) cam.setViewOffset(w, h, -w * 0.11, 0, w, h);
     else cam.clearViewOffset();
     cam.updateProjectionMatrix();
+    reflectDirty = true;
     kick();
   };
 
@@ -2578,12 +2566,20 @@ varying vec3 vSssWorldNorm;`)
     cam.lookAt(camTarget);
     cam.updateMatrixWorld();
 
-    // 5. Render planar reflection pass (07 Planar reflection)
-    if (fxState.planarReflection) {
-      renderPlanarReflection();
+    // 5. Lazy shadow map update (re-render shadows when explorer moves or periodically)
+    frameCounter++;
+    if (fxState.softShadows && (speed > 0.08 || pJumpY > 0.005 || frameCounter % (isSoftwareGPU ? 12 : 4) === 0)) {
+      r.shadowMap.needsUpdate = true;
     }
 
-    // 6. Render scene + optional multi-pass optical HDR bloom (10 Emissive + bloom)
+    // 6. Render planar reflection pass (07 Planar reflection, throttled for high FPS)
+    const reflEvery = isSoftwareGPU ? 5 : 2;
+    if (fxState.planarReflection && (reflectDirty || frameCounter % reflEvery === 0)) {
+      renderPlanarReflection();
+      reflectDirty = false;
+    }
+
+    // 7. Render scene + optional multi-pass optical HDR bloom (10 Emissive + bloom)
     if (fxState.emissiveBloom) {
       r.setRenderTarget(sceneRT);
       r.clear();
@@ -2607,12 +2603,29 @@ varying vec3 vSssWorldNorm;`)
   };
 
   let raf = 0;
+  let paceTimer = 0;
+  const scheduleNext = (delayMs = 0) => {
+    if (!seen || document.hidden || raf || paceTimer) return;
+    if (delayMs > 0) {
+      paceTimer = setTimeout(() => {
+        paceTimer = 0;
+        if (seen && !document.hidden && !raf) raf = requestAnimationFrame(loop);
+      }, delayMs);
+    } else {
+      raf = requestAnimationFrame(loop);
+    }
+  };
   const loop = (n) => {
     raf = 0;
+    const t0 = performance.now();
     draw(n);
-    if (seen && !document.hidden) raf = requestAnimationFrame(loop);
+    const elapsed = performance.now() - t0;
+    // Yield breathing room on software/slow GPUs so UI clicks & compositor never starve
+    const delay = isSoftwareGPU ? Math.max(40, Math.min(110, Math.round(elapsed * 0.9))) : (elapsed > 30 ? 18 : 0);
+    scheduleNext(delay);
   };
   const kick = () => {
+    if (paceTimer) { clearTimeout(paceTimer); paceTimer = 0; }
     if (!raf && seen) raf = requestAnimationFrame(loop);
   };
 

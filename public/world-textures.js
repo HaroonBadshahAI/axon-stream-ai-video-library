@@ -522,7 +522,7 @@ window.WorldTex = (() => {
 
   /** 02 Procedural terrain micro-detail maps: seamless rock/moss/snow grain (albedo multiplier + bump + roughness) */
   function createTerrainDetailMaps() {
-    const S = 512;
+    const S = 256;
     const colC = mkCanvas(S, S), colCtx = colC.getContext('2d');
     const bmpC = mkCanvas(S, S), bmpCtx = bmpC.getContext('2d');
     const rghC = mkCanvas(S, S), rghCtx = rghC.getContext('2d');
@@ -534,13 +534,12 @@ window.WorldTex = (() => {
       const v = y / S;
       for (let x = 0; x < S; x++) {
         const u = x / S;
-        const n1 = tileFbm(u, v, 8, 4, 3);
-        const strata = tileFbm(u * 0.5, v * 2.0 + n1 * 0.14, 8, 3, 29);
-        const micro = tileFbm(u, v, 32, 2, 71);
-        const crack = Math.abs(tileFbm(u, v, 12, 3, 103) - 0.5) * 2.0;
+        const n1 = tileFbm(u, v, 8, 3, 3);
+        const strata = tileFbm(u * 0.5, v * 2.0 + n1 * 0.14, 8, 2, 29);
+        const micro = tileNoise2D(u * 32, v * 32, 32, 71);
+        const crack = Math.abs(tileFbm(u, v, 12, 2, 103) - 0.5) * 2.0;
         const crackDark = crack < 0.14 ? 0.72 + (crack / 0.14) * 0.28 : 1.0;
 
-        // Neutral bright multiplier around ~215..255 so vertex colors carry biome hues cleanly
         const shade = (0.76 + n1 * 0.22 + strata * 0.14 + (micro - 0.5) * 0.12) * crackDark;
         const idx = (y * S + x) * 4;
         const cVal = Math.max(120, Math.min(255, Math.round(shade * 228)));
@@ -565,7 +564,7 @@ window.WorldTex = (() => {
     const setup = (c, isColor) => {
       const t = new T3.CanvasTexture(c);
       t.wrapS = t.wrapT = T3.RepeatWrapping;
-      t.repeat.set(9, 7);
+      t.repeat.set(10, 8);
       t.anisotropy = 4;
       if (isColor) t.colorSpace = T3.SRGBColorSpace;
       return t;
@@ -579,22 +578,20 @@ window.WorldTex = (() => {
 
   /** 03 Alpha-cut pine branch & needle cluster texture */
   function createPineBranchTexture() {
-    const S = 512;
+    const S = 256;
     const c = mkCanvas(S, S);
     const g = c.getContext('2d');
     g.clearRect(0, 0, S, S);
 
-    // Central woody branch tapering upward
     g.strokeStyle = '#4e3522';
     g.lineCap = 'round';
-    g.lineWidth = 14;
+    g.lineWidth = 7;
     g.beginPath();
     g.moveTo(S * 0.5, S * 0.96);
     g.quadraticCurveTo(S * 0.49, S * 0.5, S * 0.5, S * 0.08);
     g.stroke();
 
-    // Layered pine boughs radiating outward
-    const boughs = 11;
+    const boughs = 10;
     for (let i = 0; i < boughs; i++) {
       const t = i / (boughs - 1);
       const y = S * (0.86 - t * 0.74);
@@ -603,31 +600,28 @@ window.WorldTex = (() => {
         const endX = S * 0.5 + dir * span * (0.9 + hash(i * 11 + dir) * 0.16);
         const endY = y + S * (0.06 - t * 0.09);
 
-        // Sub-twig
         g.strokeStyle = '#4b3320';
-        g.lineWidth = Math.max(3, 8 * (1 - t * 0.65));
+        g.lineWidth = Math.max(2, 4.5 * (1 - t * 0.65));
         g.beginPath();
         g.moveTo(S * 0.5, y);
-        g.quadraticCurveTo(S * 0.5 + dir * span * 0.5, y - 6, endX, endY);
+        g.quadraticCurveTo(S * 0.5 + dir * span * 0.5, y - 3, endX, endY);
         g.stroke();
 
-        // Dense pine needle fans along each bough
-        const steps = 22;
+        const steps = 16;
         for (let s = 0; s <= steps; s++) {
           const u = s / steps;
           const bx = S * 0.5 + (endX - S * 0.5) * u;
-          const by = y + (endY - y) * u - Math.sin(u * Math.PI) * 5;
-          const needleCount = 5;
-          for (let n = 0; n < needleCount; n++) {
+          const by = y + (endY - y) * u - Math.sin(u * Math.PI) * 3;
+          for (let n = 0; n < 4; n++) {
             const seed = i * 197 + s * 23 + n * 7 + (dir > 0 ? 500 : 0);
             const ang = (dir > 0 ? 0 : Math.PI) + (hash(seed) - 0.5) * 1.9 - dir * 0.25;
-            const len = (18 + hash(seed + 3) * 26) * (1 - t * 0.35) * (0.55 + (1 - u) * 0.45);
+            const len = (10 + hash(seed + 3) * 14) * (1 - t * 0.35) * (0.55 + (1 - u) * 0.45);
             const shade = hash(seed + 5);
             const r = Math.round(32 + shade * 38 + t * 18);
             const gr = Math.round(78 + shade * 58 + t * 28);
             const b = Math.round(42 + shade * 24);
             g.strokeStyle = `rgb(${r},${gr},${b})`;
-            g.lineWidth = 2.6 + hash(seed + 9) * 1.8;
+            g.lineWidth = 1.6 + hash(seed + 9) * 1.2;
             g.beginPath();
             g.moveTo(bx, by);
             g.lineTo(bx + Math.cos(ang) * len, by + Math.sin(ang) * len);
@@ -637,12 +631,11 @@ window.WorldTex = (() => {
       }
     }
 
-    // Crown apex needles
-    for (let k = 0; k < 28; k++) {
+    for (let k = 0; k < 20; k++) {
       const ang = -Math.PI * 0.5 + (hash(k * 17) - 0.5) * 1.5;
-      const len = 18 + hash(k * 23) * 28;
+      const len = 10 + hash(k * 23) * 15;
       g.strokeStyle = k % 2 === 0 ? '#4d8f4a' : '#356b38';
-      g.lineWidth = 3;
+      g.lineWidth = 2;
       g.beginPath();
       g.moveTo(S * 0.5, S * 0.12);
       g.lineTo(S * 0.5 + Math.cos(ang) * len, S * 0.12 + Math.sin(ang) * len);
@@ -657,15 +650,14 @@ window.WorldTex = (() => {
 
   /** 03 Alpha-cut broadleaf cluster texture for deciduous alpine trees & potted plants */
   function createLeafClusterTexture() {
-    const S = 512;
+    const S = 256;
     const c = mkCanvas(S, S);
     const g = c.getContext('2d');
     g.clearRect(0, 0, S, S);
 
-    // Fine branching twigs
     g.strokeStyle = '#5a3d28';
     g.lineCap = 'round';
-    g.lineWidth = 8;
+    g.lineWidth = 4.5;
     g.beginPath();
     g.moveTo(S * 0.5, S * 0.94);
     g.quadraticCurveTo(S * 0.48, S * 0.55, S * 0.52, S * 0.18);
@@ -684,21 +676,15 @@ window.WorldTex = (() => {
       g.bezierCurveTo(len * 0.3, -wid, len * 0.78, -wid * 0.75, len, 0);
       g.bezierCurveTo(len * 0.78, wid * 0.75, len * 0.3, wid, 0, 0);
       g.fill();
-      g.strokeStyle = 'rgba(210,240,160,0.38)';
-      g.lineWidth = 1.6;
-      g.beginPath();
-      g.moveTo(3, 0);
-      g.lineTo(len * 0.88, 0);
-      g.stroke();
       g.restore();
     };
 
-    for (let i = 0; i < 64; i++) {
+    for (let i = 0; i < 48; i++) {
       const a = hash(i * 19 + 3) * Math.PI * 2;
       const rad = Math.sqrt(hash(i * 31 + 7)) * S * 0.34;
       const cx = S * 0.5 + Math.cos(a) * rad;
       const cy = S * 0.46 + Math.sin(a) * rad * 0.95;
-      const len = 38 + hash(i * 13) * 44;
+      const len = 20 + hash(i * 13) * 24;
       const wid = len * (0.36 + hash(i * 29) * 0.14);
       const ang = Math.atan2(cy - S * 0.55, cx - S * 0.5) + (hash(i * 41) - 0.5) * 0.9;
       drawLeaf(cx, cy, ang, len, wid, hash(i * 53));
@@ -712,18 +698,18 @@ window.WorldTex = (() => {
 
   /** 03/04 Alpha-cut grass tuft clump texture */
   function createGrassBladeTexture() {
-    const S = 256;
+    const S = 128;
     const c = mkCanvas(S, S);
     const g = c.getContext('2d');
     g.clearRect(0, 0, S, S);
 
-    const blades = 17;
+    const blades = 15;
     for (let i = 0; i < blades; i++) {
       const t = i / (blades - 1);
-      const bx = S * (0.14 + t * 0.72) + (hash(i * 11) - 0.5) * 14;
+      const bx = S * (0.14 + t * 0.72) + (hash(i * 11) - 0.5) * 8;
       const h = S * (0.48 + hash(i * 17) * 0.46);
-      const lean = (t - 0.5) * 72 + (hash(i * 23) - 0.5) * 34;
-      const w = 7 + hash(i * 31) * 7;
+      const lean = (t - 0.5) * 38 + (hash(i * 23) - 0.5) * 18;
+      const w = 4 + hash(i * 31) * 4;
 
       const grad = g.createLinearGradient(bx, S, bx + lean, S - h);
       grad.addColorStop(0, '#2a5628');
@@ -746,40 +732,33 @@ window.WorldTex = (() => {
 
   /** 03/04/06 Alpha-cut wildflower sprite (bright petals tinted per instance via InstancedMesh color) */
   function createFlowerTexture() {
-    const S = 256;
+    const S = 128;
     const c = mkCanvas(S, S);
     const g = c.getContext('2d');
     g.clearRect(0, 0, S, S);
 
-    // Stem + basal leaves
     g.strokeStyle = '#477f38';
-    g.lineWidth = 8;
+    g.lineWidth = 4.5;
     g.lineCap = 'round';
     g.beginPath();
     g.moveTo(S * 0.5, S * 0.98);
     g.quadraticCurveTo(S * 0.45, S * 0.68, S * 0.5, S * 0.42);
     g.stroke();
 
-    // Small stem leaves
     g.fillStyle = '#5da045';
     for (const dir of [-1, 1]) {
       g.beginPath();
-      g.ellipse(S * 0.5 + dir * 24, S * 0.74, 24, 9, dir * 0.45, 0, Math.PI * 2);
+      g.ellipse(S * 0.5 + dir * 12, S * 0.74, 12, 5, dir * 0.45, 0, Math.PI * 2);
       g.fill();
     }
 
-    // Bright flower petals (tinted by instanceColor)
     const drawBloom = (cx, cy, r, petals) => {
       for (let p = 0; p < petals; p++) {
         const a = (p / petals) * Math.PI * 2;
         g.save();
         g.translate(cx, cy);
         g.rotate(a);
-        const grad = g.createLinearGradient(0, 0, r * 1.45, 0);
-        grad.addColorStop(0, '#fff7e8');
-        grad.addColorStop(0.55, '#ffffff');
-        grad.addColorStop(1, '#f0f0f0');
-        g.fillStyle = grad;
+        g.fillStyle = '#ffffff';
         g.beginPath();
         g.ellipse(r * 0.72, 0, r * 0.72, r * 0.42, 0, 0, Math.PI * 2);
         g.fill();
@@ -791,9 +770,9 @@ window.WorldTex = (() => {
       g.fill();
     };
 
-    drawBloom(S * 0.5, S * 0.36, 36, 6);
-    drawBloom(S * 0.28, S * 0.52, 22, 5);
-    drawBloom(S * 0.72, S * 0.5, 22, 5);
+    drawBloom(S * 0.5, S * 0.36, 18, 6);
+    drawBloom(S * 0.28, S * 0.52, 11, 5);
+    drawBloom(S * 0.72, S * 0.5, 11, 5);
 
     const tex = new T3.CanvasTexture(c);
     tex.colorSpace = T3.SRGBColorSpace;
@@ -802,25 +781,22 @@ window.WorldTex = (() => {
 
   /** 08 Seamless tileable tangent-space water ripple normal map */
   function createWaterNormalMap() {
-    const S = 512;
+    const S = 256;
     const c = mkCanvas(S, S);
     const g = c.getContext('2d');
     const img = g.createImageData(S, S);
     const PI2 = Math.PI * 2;
 
-    // Periodic analytic wave set (integer frequencies => 100% seamless tiling)
     const waves = [
-      { fx: 2, fy: 3, amp: 0.32, ph: 0.4 },
-      { fx: -4, fy: 2, amp: 0.26, ph: 1.9 },
-      { fx: 5, fy: -5, amp: 0.20, ph: 3.1 },
-      { fx: -7, fy: -3, amp: 0.15, ph: 0.8 },
+      { fx: 2, fy: 3, amp: 0.34, ph: 0.4 },
+      { fx: -4, fy: 2, amp: 0.28, ph: 1.9 },
+      { fx: 5, fy: -5, amp: 0.21, ph: 3.1 },
+      { fx: -7, fy: -3, amp: 0.16, ph: 0.8 },
       { fx: 9, fy: 6, amp: 0.11, ph: 4.2 },
       { fx: -11, fy: 8, amp: 0.08, ph: 2.3 },
-      { fx: 14, fy: -10, amp: 0.06, ph: 5.1 },
-      { fx: -6, fy: 15, amp: 0.05, ph: 1.2 },
     ];
 
-    const strength = 0.22;
+    const strength = 0.24;
     for (let y = 0; y < S; y++) {
       const v = y / S;
       for (let x = 0; x < S; x++) {
@@ -856,6 +832,29 @@ window.WorldTex = (() => {
     return tex;
   }
 
+  /** 09 Seamless tileable soft cloud/mist noise texture (fast GPU sampling for volumetric fog) */
+  function createMistNoiseTexture() {
+    const S = 128;
+    const c = mkCanvas(S, S);
+    const g = c.getContext('2d');
+    const img = g.createImageData(S, S);
+    for (let y = 0; y < S; y++) {
+      const v = y / S;
+      for (let x = 0; x < S; x++) {
+        const u = x / S;
+        const n = tileFbm(u, v, 4, 3, 41);
+        const val = Math.max(0, Math.min(255, Math.round(n * 255)));
+        const idx = (y * S + x) * 4;
+        img.data[idx] = img.data[idx + 1] = img.data[idx + 2] = val;
+        img.data[idx + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    const tex = new T3.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = T3.RepeatWrapping;
+    return tex;
+  }
+
   /** 10 Soft radial optical glow texture for emissive lamps, lanterns & windows */
   function createGlowSpriteTexture() {
     const S = 128;
@@ -886,6 +885,7 @@ window.WorldTex = (() => {
     createGrassBladeTexture,
     createFlowerTexture,
     createWaterNormalMap,
+    createMistNoiseTexture,
     createGlowSpriteTexture,
   };
 })();
